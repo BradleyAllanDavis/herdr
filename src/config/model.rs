@@ -1013,10 +1013,10 @@ pub struct UiConfig {
     pub pane_scrollbars: bool,
     /// Keep split panes visually separated instead of sharing divider borders. Default: true.
     pub pane_gaps: bool,
-    /// Width of a tab's only pane as a percentage of the tab, centered, so a lone
+    /// Width of a tab's only pane as a percentage of the tab, at the left edge, so a lone
     /// pane reads like one half of a split (50). 0 or 100+ fills the tab. Default: 0.
     pub single_pane_width_percent: u8,
-    /// Only center a lone pane when the tab is at least this many columns wide. Default: 0.
+    /// Only narrow a lone pane when the tab is at least this many columns wide. Default: 0.
     pub single_pane_center_min_cols: u16,
     /// Border weight for the focused pane. Default: single.
     pub focused_pane_border_style: FocusedPaneBorderStyleConfig,

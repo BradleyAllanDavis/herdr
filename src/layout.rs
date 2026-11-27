@@ -30,13 +30,13 @@ impl PaneId {
 }
 
 /// `ui.single_pane_width_percent`: width of a lone pane as a percentage of its
-/// tab, centered. 0 disables. Kept in atomics so the ~dozen `TileLayout::panes`
+/// tab, at the left edge. 0 disables. Kept in atomics so the ~dozen `TileLayout::panes`
 /// callers need no extra argument; written when the config loads or reloads.
 /// Process-global and read only while laying out on the app thread, so a reload
 /// can at worst mix old and new values for one frame. Tests must call
 /// `panes_centering` with explicit values instead of setting these.
 static SINGLE_PANE_WIDTH_PERCENT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-/// `ui.single_pane_center_min_cols`: only center when the tab is at least this wide.
+/// `ui.single_pane_center_min_cols`: only narrow when the tab is at least this wide.
 static SINGLE_PANE_CENTER_MIN_COLS: std::sync::atomic::AtomicU16 =
     std::sync::atomic::AtomicU16::new(0);
 
@@ -55,29 +55,25 @@ fn single_pane_centering() -> (u8, u16) {
     )
 }
 
-/// Narrow `area` to `percent` of its width and center it, so a lone pane gets
-/// the width a pane has in a two-pane split (`percent` 50). Returns `area`
+/// Narrow `area` to `percent` of its width, keeping it at the left edge, so a
+/// lone pane sits where the left pane of a two-pane split will (`percent` 50)
+/// and the rest stays empty for the next one. Returns `area`
 /// unchanged when `percent` is 0 or at least 100, or the area is narrower than
 /// `min_cols`.
-pub fn center_lone_pane(area: Rect, percent: u8, min_cols: u16) -> Rect {
+pub fn narrow_lone_pane(area: Rect, percent: u8, min_cols: u16) -> Rect {
     if percent == 0 || percent >= 100 || area.width == 0 || area.width < min_cols {
         return area;
     }
     // Same rounding as `split_rect`, so 50 matches a 50/50 split exactly.
     let scaled = (u32::from(area.width) * u32::from(percent) + 50) / 100;
     let width = u16::try_from(scaled).map_or(area.width, |w| w.clamp(1, area.width));
-    Rect::new(
-        area.x + (area.width - width) / 2,
-        area.y,
-        width,
-        area.height,
-    )
+    Rect::new(area.x, area.y, width, area.height)
 }
 
 /// Area a lone pane occupies in `area` under the current settings.
 pub(crate) fn lone_pane_area(area: Rect) -> Rect {
     let (percent, min_cols) = single_pane_centering();
-    center_lone_pane(area, percent, min_cols)
+    narrow_lone_pane(area, percent, min_cols)
 }
 
 /// Snapshot of a pane's position and focus state after layout.
@@ -174,7 +170,7 @@ impl TileLayout {
     }
 
     /// Compute rects for all panes given the available area. A lone pane is
-    /// narrowed and centered per `ui.single_pane_width_percent`.
+    /// narrowed per `ui.single_pane_width_percent`.
     pub fn panes(&self, area: Rect) -> Vec<PaneInfo> {
         let (percent, min_cols) = single_pane_centering();
         self.panes_centering(area, percent, min_cols)
@@ -182,13 +178,13 @@ impl TileLayout {
 
     fn panes_centering(&self, area: Rect, percent: u8, min_cols: u16) -> Vec<PaneInfo> {
         let area = match self.root {
-            Node::Pane(_) => center_lone_pane(area, percent, min_cols),
+            Node::Pane(_) => narrow_lone_pane(area, percent, min_cols),
             Node::Split { .. } => area,
         };
         self.panes_unnarrowed(area)
     }
 
-    /// Pane rects tiling `area` exactly, with no lone-pane centering.
+    /// Pane rects tiling `area` exactly, with no lone-pane narrowing.
     fn panes_unnarrowed(&self, area: Rect) -> Vec<PaneInfo> {
         let mut result = Vec::new();
         collect_panes(&self.root, area, self.focus, &mut result);
@@ -198,7 +194,7 @@ impl TileLayout {
     /// Compute pane rects as they will be after splitting `target`, without
     /// changing the layout. Returns the rects and the new pane's index; the
     /// new pane's entry carries `target`'s id. Starts from the un-narrowed
-    /// `area`: once split, the panes fill it, so a lone pane's centering must
+    /// `area`: once split, the panes fill it, so a lone pane's narrowing must
     /// not shrink the new pane's initial size.
     pub fn panes_after_split(
         &self,
@@ -1031,37 +1027,37 @@ mod tests {
     }
 
     #[test]
-    fn center_lone_pane_matches_a_half_split_and_centers() {
+    fn narrow_lone_pane_matches_the_left_half_of_a_split() {
         let area = Rect::new(4, 2, 101, 30);
-        let lone = center_lone_pane(area, 50, 0);
+        let lone = narrow_lone_pane(area, 50, 0);
         let (half, _) = split_rect(area, Direction::Horizontal, 0.5);
         assert_eq!(lone.width, half.width);
         assert_eq!((lone.y, lone.height), (area.y, area.height));
-        assert_eq!(lone.x - area.x, area.x + area.width - (lone.x + lone.width));
+        assert_eq!(lone.x, area.x);
 
-        let narrow = center_lone_pane(Rect::new(0, 0, 100, 10), 40, 0);
-        assert_eq!((narrow.x, narrow.width), (30, 40));
+        let narrow = narrow_lone_pane(Rect::new(0, 0, 100, 10), 40, 0);
+        assert_eq!((narrow.x, narrow.width), (0, 40));
     }
 
     #[test]
-    fn center_lone_pane_is_off_for_zero_full_and_narrow_tabs() {
+    fn narrow_lone_pane_is_off_for_zero_full_and_narrow_tabs() {
         let area = Rect::new(1, 1, 80, 24);
-        assert_eq!(center_lone_pane(area, 0, 0), area);
-        assert_eq!(center_lone_pane(area, 100, 0), area);
-        assert_eq!(center_lone_pane(area, 200, 0), area);
-        assert_eq!(center_lone_pane(area, 50, 81), area);
-        assert_eq!(center_lone_pane(area, 50, 80).width, 40);
+        assert_eq!(narrow_lone_pane(area, 0, 0), area);
+        assert_eq!(narrow_lone_pane(area, 100, 0), area);
+        assert_eq!(narrow_lone_pane(area, 200, 0), area);
+        assert_eq!(narrow_lone_pane(area, 50, 81), area);
+        assert_eq!(narrow_lone_pane(area, 50, 80).width, 40);
         let empty = Rect::new(0, 0, 0, 5);
-        assert_eq!(center_lone_pane(empty, 50, 0), empty);
-        assert_eq!(center_lone_pane(Rect::new(0, 0, 1, 5), 1, 0).width, 1);
+        assert_eq!(narrow_lone_pane(empty, 50, 0), empty);
+        assert_eq!(narrow_lone_pane(Rect::new(0, 0, 1, 5), 1, 0).width, 1);
     }
 
     #[test]
-    fn only_a_lone_pane_is_centered_and_a_split_fills_the_tab() {
+    fn only_a_lone_pane_is_narrowed_and_a_split_fills_the_tab() {
         let area = Rect::new(0, 0, 100, 30);
         let (mut layout, root) = TileLayout::new();
         let lone = layout.panes_centering(area, 50, 0);
-        assert_eq!(lone[0].rect, Rect::new(25, 0, 50, 30));
+        assert_eq!(lone[0].rect, Rect::new(0, 0, 50, 30));
 
         // The pane a split would create is sized from the full tab, not the
         // narrowed lone pane, and matches what the real split lays out.
