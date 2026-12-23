@@ -1105,6 +1105,12 @@
           "description": "Styling for the per-machine header rows drawn by agent_panel_sort = \"machines\". Must be the machine token, either as the string \"machine\" or an inline { token = \"machine\", fg, bold, dim, rules } table; rules match the machine label, for example rules = [{ equals = \"dozer\", fg = \"#dc322f\" }]. The local machine is labelled \"<host> (local)\", so use starts_with = \"<host>\" to cover both its local and remote view. Unset renders the plain label in bold. Unreachable machines always use the dimmed stale style. When more than one machine is attached, the fg a rule gives the active machine also colors the tab bar's active tab and accent pills, so each machine keeps one color across the client."
         },
         {
+          "key": "ui.sidebar.agents.color_rows_by_machine",
+          "type": "boolean",
+          "default": "false",
+          "description": "Draw each agent row's text in the fg that ui.sidebar.agents.machine_header gives its machine, so the machine stays visible without headers, for example under agent_panel_sort = \"priority\". The state icon, state text and git status keep their own colors, a token's own fg wins, and unreachable machines stay dimmed. Applies when more than one machine is attached."
+        },
+        {
           "key": "ui.sidebar.agents.rows_by_agent",
           "type": "table of token rows",
           "default": "{}",

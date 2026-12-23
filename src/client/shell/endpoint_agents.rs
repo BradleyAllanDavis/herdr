@@ -196,6 +196,37 @@ struct EndpointAgentRow {
     agent: super::agent_sidebar::AgentRow,
 }
 
+/// Apply `color_rows_by_machine`. Stale rows are repainted afterwards by the
+/// stale style, so they need no case here.
+fn color_by_machine(
+    rows: &mut [Vec<crate::ui::ResolvedToken>],
+    config: &ClientShellConfig,
+    label: &str,
+) {
+    use crate::ui::ResolvedTokenKind as Kind;
+
+    if !config.agents.color_rows_by_machine {
+        return;
+    }
+    let Some(fg) = config
+        .agents
+        .machine_header
+        .as_ref()
+        .and_then(|token| token.style_for_value(label))
+        .and_then(|style| style.fg)
+    else {
+        return;
+    };
+    for token in rows.iter_mut().flatten() {
+        if !matches!(
+            token.kind,
+            Kind::StateIcon | Kind::StateText(_) | Kind::GitStatus { .. }
+        ) {
+            token.style.fg.get_or_insert(fg);
+        }
+    }
+}
+
 fn agent_rows(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
@@ -215,6 +246,10 @@ fn agent_rows(
                             config,
                             Some(&endpoint.label),
                         )
+                    })
+                    .map(|mut agent| {
+                        color_by_machine(&mut agent.rows, config, &endpoint.label);
+                        agent
                     })
                     .map(|agent| ((endpoint.endpoint_id.clone(), agent.pane_id.clone()), agent))
                     .collect::<Vec<_>>()

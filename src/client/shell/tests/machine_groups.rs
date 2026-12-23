@@ -586,3 +586,55 @@ machine_header = { token = "machine", rules = [{ equals = "tank", fg = "#2aa198"
     assert!(cells_with_bg(&mut state, tank_color) > 0);
     assert_eq!(cells_with_bg(&mut state, palette_accent), 0);
 }
+
+#[test]
+fn priority_merges_machines_and_colors_row_text_by_machine() {
+    let config = machines_config(|config| {
+        config.ui.agent_panel_sort = AgentPanelSortConfig::Priority;
+        config.ui.sidebar.agents = toml::from_str::<crate::config::SidebarConfig>(
+            r##"[agents]
+rows = [["state_icon", "agent"]]
+color_rows_by_machine = true
+machine_header = { token = "machine", rules = [{ equals = "tank", fg = "#2aa198" }] }"##,
+        )
+        .unwrap()
+        .agents;
+    });
+    let (mut state, _) = federated(
+        config,
+        &[(
+            "tank",
+            '2',
+            true,
+            vec![agent("p1", "tank blocked", AgentStatus::Blocked, 1)],
+        )],
+        vec![
+            agent("p1", "local idle", AgentStatus::Idle, 1),
+            agent("p2", "local done", AgentStatus::Done, 2),
+        ],
+    );
+    let lines = frame_lines(&mut state);
+    let buffer = state
+        .compose(100, 28)
+        .expect("frame")
+        .to_ratatui_buffer()
+        .expect("buffer");
+    let tank_row = line_index(&lines, "tank blocked");
+    assert!(tank_row < line_index(&lines, "local done"));
+    assert!(line_index(&lines, "local done") < line_index(&lines, "local idle"));
+    assert!(lines.iter().all(|line| !line.contains("━━")));
+
+    let cell = |needle: &str, symbol_offset: usize| {
+        let row = line_index(&lines, needle);
+        let column = lines[row][..lines[row].find(needle).unwrap()]
+            .chars()
+            .count();
+        buffer.content()[row * buffer.area.width as usize + column - symbol_offset].clone()
+    };
+    let host = ratatui::style::Color::Rgb(0x2a, 0xa1, 0x98);
+    assert_eq!(cell("tank blocked", 0).fg, host);
+    // The state icon (two cells left of the title) keeps its status color.
+    assert_ne!(cell("tank blocked", 2).fg, host);
+    // No rule matches Local, so its rows keep the normal color.
+    assert_ne!(cell("local done", 0).fg, host);
+}

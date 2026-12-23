@@ -440,6 +440,11 @@ pub struct AgentsSidebarConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub machine_header: MachineHeaderToken,
+    /// Draw each agent row's text in the `fg` that `machine_header` gives its
+    /// machine, so the machine stays visible without headers (for example under
+    /// `agent_panel_sort = "priority"`). The state icon, state text and git
+    /// status keep their own colors, and a token's own `fg` wins.
+    pub color_rows_by_machine: bool,
 }
 
 fn deserialize_machine_header<'de, D>(
@@ -480,6 +485,7 @@ impl Default for AgentsSidebarConfig {
             rows_by_agent: BTreeMap::new(),
             row_gap: DEFAULT_SIDEBAR_ROW_GAP,
             machine_header: None,
+            color_rows_by_machine: false,
         }
     }
 }
