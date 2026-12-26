@@ -638,3 +638,104 @@ machine_header = { token = "machine", rules = [{ equals = "tank", fg = "#2aa198"
     // No rule matches Local, so its rows keep the normal color.
     assert_ne!(cell("local done", 0).fg, host);
 }
+
+#[test]
+fn collapsed_machines_show_headers_with_needs_you_counts_until_clicked() {
+    let config = machines_config(|config| {
+        config.ui.sidebar.spaces.collapse_machines = true;
+    });
+    let (mut state, ids) = federated(
+        config,
+        &[(
+            "tank",
+            '2',
+            true,
+            vec![
+                agent("p1", "tank blocked", AgentStatus::Blocked, 1),
+                agent("p2", "tank done", AgentStatus::Done, 2),
+                agent("p3", "tank working", AgentStatus::Working, 3),
+                agent("p4", "tank idle", AgentStatus::Idle, 4),
+            ],
+        )],
+        vec![agent("p1", "local working", AgentStatus::Working, 1)],
+    );
+    // `done` is finished-unread only once the client has projected a completion.
+    state.endpoints[1]
+        .snapshot
+        .as_mut()
+        .expect("tank snapshot")
+        .agents[1]
+        .agent_status = AgentStatus::Done;
+
+    let header = |state: &mut ClientShellState, label: &str| {
+        let lines = frame_lines(state);
+        lines[line_index(&lines, label)].clone()
+    };
+    assert!(state.collapsed_endpoints.contains(&ClientEndpointId::Local));
+    assert!(state.collapsed_endpoints.contains(&ids[0]));
+    let tank = header(&mut state, "▸ tank");
+    assert!(tank.contains(" 2 "), "{tank}");
+    let local = header(&mut state, "▸ Local");
+    assert!(!local.chars().any(|c| c.is_ascii_digit()), "{local}");
+    assert!(state.hits.workspaces.is_empty());
+
+    let rect = state
+        .hits
+        .machines
+        .iter()
+        .find(|hit| hit.endpoint_id == ids[0])
+        .expect("tank header")
+        .rect;
+    let mut outcome = ClientShellInput::default();
+    assert!(state.handle_endpoint_machine_click((rect.x + 5, rect.y), &mut outcome));
+    assert!(!state.collapsed_endpoints.contains(&ids[0]));
+    frame_lines(&mut state);
+    assert!(state
+        .hits
+        .workspaces
+        .iter()
+        .all(|hit| hit.endpoint_id == ids[0]));
+    assert!(!state.hits.workspaces.is_empty());
+
+    // A catalog reload keeps the opened machine open.
+    state.set_endpoint_catalog(&[profile('2', "tank")]);
+    assert!(!state.collapsed_endpoints.contains(&ids[0]));
+}
+
+#[test]
+fn a_view_sorted_by_machine_groups_under_headers_at_runtime() {
+    let (mut state, _) = federated(
+        machines_config(|config| {
+            config.ui.agent_panel_sort = AgentPanelSortConfig::Priority;
+        }),
+        &[(
+            "tank",
+            '2',
+            true,
+            vec![agent("p1", "tank blocked", AgentStatus::Blocked, 2)],
+        )],
+        vec![agent("p1", "local working", AgentStatus::Working, 1)],
+    );
+    let headers = |state: &mut ClientShellState| {
+        frame_lines(state)
+            .iter()
+            .filter(|line| line.contains("━━ "))
+            .count()
+    };
+    assert_eq!(headers(&mut state), 0);
+
+    let view: crate::api::schema::AgentViewSetParams = serde_json::from_str(
+        r#"{"source":"plugin:bradley.needs-you","label":"by host","sort":[{"field":{"token":"machine"}}]}"#,
+    )
+    .expect("the view the needs-you plugin sends");
+    // What the server does with it: accepted as-is, no host-aware code needed.
+    crate::app::agent_view::validate_agent_view(&mut view.clone()).expect("server accepts it");
+    state.set_test_endpoint_agent_view(&ClientEndpointId::Local, Some(view));
+
+    assert_eq!(headers(&mut state), 2);
+    let names = order(&state)
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["local working", "tank blocked"]);
+}

@@ -1,5 +1,6 @@
 use super::render::{display_width, put_right_text, put_text, ShellRenderState};
 use super::*;
+use crate::api::schema::AgentStatus;
 
 fn collapsed_groups_for_endpoint<'a>(
     state: &'a ShellRenderState<'_>,
@@ -415,7 +416,7 @@ pub(super) fn render_expanded(
                     endpoint,
                     collapsed && &endpoint.endpoint_id == state.active_endpoint_id,
                     state.machine_diagnostics,
-                    palette,
+                    config,
                 );
                 hits.machines.push(MachineHit {
                     rect,
@@ -594,8 +595,9 @@ fn render_endpoint_row(
     endpoint: &ClientShellEndpoint,
     highlighted: bool,
     auth: &super::machine_diagnostics::MachineDiagnostics,
-    palette: &Palette,
+    config: &ClientShellConfig,
 ) -> Rect {
+    let palette = &config.palette;
     if highlighted {
         buffer.set_style(rect, Style::default().bg(palette.active_row_bg));
     }
@@ -617,11 +619,44 @@ fn render_endpoint_row(
         format!("{glyph} {state}")
     };
     let signal_width = display_width(&signal).min(rect.width);
+    let signal_space = signal_width + u16::from(signal_width > 0);
+    let before_signal = Rect {
+        width: rect.width.saturating_sub(signal_space),
+        ..rect
+    };
+    // Agents that need the user: blocked or finished-unread, whether or not the
+    // machine is expanded.
+    let waiting = endpoint
+        .snapshot
+        .iter()
+        .flat_map(|snapshot| &snapshot.agents)
+        .map(|agent| agent.agent_status)
+        .filter(|status| matches!(status, AgentStatus::Blocked | AgentStatus::Done));
+    let count = waiting.clone().count();
+    let mut count_space = 0;
+    if let Some(worst) = waiting.max_by_key(|status| status_priority(*status)) {
+        let text = format!("{} {count}", status_icon(worst, config.status_indicators));
+        count_space = display_width(&text).saturating_add(1);
+        put_right_text(
+            buffer,
+            before_signal,
+            rect.y,
+            &text,
+            // A disconnected machine's count is cached: dim it like its agent rows.
+            if endpoint.status == ClientEndpointStatus::Online {
+                Style::default().fg(status_color(worst, palette))
+            } else {
+                Style::default()
+                    .fg(palette.overlay0)
+                    .add_modifier(Modifier::DIM)
+            },
+        );
+    }
     put_text(
         buffer,
         rect.x,
         rect.y,
-        rect.width.saturating_sub(signal_width.saturating_add(1)),
+        before_signal.width.saturating_sub(count_space),
         &format!(" {marker} {}", endpoint.label),
         Style::default()
             .fg(

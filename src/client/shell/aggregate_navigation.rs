@@ -53,6 +53,33 @@ pub(super) struct AggregateAgentTarget {
     pub(super) pane_id: String,
 }
 
+/// The agent view of the machine being shown: `Some(Ok(None))` when it has none,
+/// `Some(Err(()))` when it has one that cannot be applied yet, `None` when that
+/// machine cannot project views.
+pub(super) fn active_agent_view<'a>(
+    endpoints: &'a [ClientShellEndpoint],
+    active_endpoint_id: &ClientEndpointId,
+) -> Option<Result<Option<&'a crate::api::schema::AgentViewSetParams>, ()>> {
+    let endpoint = endpoints
+        .iter()
+        .find(|endpoint| &endpoint.endpoint_id == active_endpoint_id)?;
+    if !endpoint.agent_view_projection_supported {
+        return None;
+    }
+    match ClientShellState::endpoint_agent_view(endpoint) {
+        Some(Ok(view)) => Some(Ok(view.as_ref())),
+        Some(Err(())) => Some(Err(())),
+        None if endpoint
+            .snapshot
+            .as_deref()
+            .is_some_and(|snapshot| snapshot.agent_view_label.is_none()) =>
+        {
+            Some(Ok(None))
+        }
+        None => Some(Err(())),
+    }
+}
+
 pub(super) fn aggregate_agent_rows<'a>(
     endpoints: &'a [ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
@@ -61,24 +88,7 @@ pub(super) fn aggregate_agent_rows<'a>(
     let active_index = endpoints
         .iter()
         .position(|endpoint| &endpoint.endpoint_id == active_endpoint_id);
-    let active_view = active_index.and_then(|index| {
-        let endpoint = &endpoints[index];
-        if !endpoint.agent_view_projection_supported {
-            return None;
-        }
-        match ClientShellState::endpoint_agent_view(endpoint) {
-            Some(Ok(view)) => Some(Ok(view.as_ref())),
-            Some(Err(())) => Some(Err(())),
-            None if endpoint
-                .snapshot
-                .as_deref()
-                .is_some_and(|snapshot| snapshot.agent_view_label.is_none()) =>
-            {
-                Some(Ok(None))
-            }
-            None => Some(Err(())),
-        }
-    });
+    let active_view = active_agent_view(endpoints, active_endpoint_id);
 
     if let Some(Ok(view)) = active_view {
         let mut rows = cached_endpoint_snapshots(endpoints)
@@ -114,6 +124,10 @@ pub(super) fn aggregate_agent_rows<'a>(
                         filter,
                     )
                 });
+            }
+            if super::machine_groups::view_groups_by_machine(view) {
+                super::machine_groups::sort_by_machine(endpoints, &mut rows);
+                return rows;
             }
             if !view.sort.is_empty() {
                 rows.sort_by(|left, right| {

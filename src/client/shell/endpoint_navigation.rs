@@ -66,6 +66,10 @@ impl ClientShellState {
                 self.activate_endpoint(endpoint_id, outcome);
             }
         } else if endpoint_id.is_local() || self.endpoint_is_online(&endpoint_id) {
+            if self.config.spaces.collapse_machines {
+                self.collapsed_endpoints.remove(&endpoint_id);
+                outcome.repaint = true;
+            }
             outcome.actions.push(ClientShellAction::ActivateEndpoint {
                 endpoint_id,
                 target: None,

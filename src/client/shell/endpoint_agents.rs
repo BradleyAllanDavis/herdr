@@ -64,7 +64,7 @@ pub(super) fn render_expanded(
     let rows = agent_rows(endpoints, active_endpoint_id, config);
     let entries = list_entries(
         rows,
-        super::machine_groups::wants_headers(endpoints, config),
+        super::machine_groups::wants_headers(endpoints, active_endpoint_id, config),
     );
     super::agent_sidebar::render_agent_list(
         buffer,
@@ -118,7 +118,11 @@ impl ClientShellState {
         // scroll metrics and the target index matches what is on screen.
         let entries = list_entries(
             agent_rows(&self.endpoints, &self.active_endpoint_id, &self.config),
-            super::machine_groups::wants_headers(&self.endpoints, &self.config),
+            super::machine_groups::wants_headers(
+                &self.endpoints,
+                &self.active_endpoint_id,
+                &self.config,
+            ),
         );
         let Some(target) = entries.iter().position(|entry| {
             matches!(

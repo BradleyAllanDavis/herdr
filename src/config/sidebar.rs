@@ -496,6 +496,9 @@ pub struct SpacesSidebarConfig {
     #[serde(deserialize_with = "deserialize_sidebar_rows")]
     pub rows: SpaceSidebarRows,
     pub row_gap: u16,
+    /// With more than one machine attached, start each machine in the list as
+    /// its header only; clicking the header shows that machine's workspaces.
+    pub collapse_machines: bool,
 }
 
 impl Default for SpacesSidebarConfig {
@@ -506,6 +509,7 @@ impl Default for SpacesSidebarConfig {
                 vec![SpaceSidebarToken::Branch, SpaceSidebarToken::GitStatus],
             ],
             row_gap: DEFAULT_SIDEBAR_ROW_GAP,
+            collapse_machines: false,
         }
     }
 }
@@ -674,7 +678,12 @@ machine_header = { token = "machine", bold = false, rules = [{ equals = "dozer",
         let header = config.agents.machine_header.as_ref().unwrap();
         assert_eq!(header.parts().0, &AgentSidebarToken::Machine);
         assert_eq!(
-            header.style_for_value("dozer").unwrap().fg.unwrap().ratatui(),
+            header
+                .style_for_value("dozer")
+                .unwrap()
+                .fg
+                .unwrap()
+                .ratatui(),
             ratatui::style::Color::Rgb(0xdc, 0x32, 0x2f)
         );
         assert_eq!(header.style_for_value("dozer").unwrap().bold, Some(false));

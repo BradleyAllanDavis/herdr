@@ -1117,6 +1117,12 @@
           "description": "Complete Agent-row overrides keyed by strict canonical agent id. Agents without an override use ui.sidebar.agents.rows."
         },
         {
+          "key": "ui.sidebar.spaces.collapse_machines",
+          "type": "boolean",
+          "default": "false",
+          "description": "With more than one machine attached, start each machine in the sidebar's machines list as its header only. Clicking a header shows that machine's workspaces. Headers count the machine's blocked and finished-unread agents whether or not this is set."
+        },
+        {
           "key": "ui.sidebar.spaces.row_gap",
           "type": "integer",
           "default": "0",

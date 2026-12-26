@@ -97,6 +97,19 @@ impl ClientShellState {
         {
             self.select_unavailable_local();
         }
+        if self.config.spaces.collapse_machines {
+            // Only machines new to the list, so a reload keeps what the user opened.
+            self.collapsed_endpoints.extend(
+                next.iter()
+                    .filter(|added| {
+                        !self
+                            .endpoints
+                            .iter()
+                            .any(|endpoint| endpoint.endpoint_id == added.endpoint_id)
+                    })
+                    .map(|added| added.endpoint_id.clone()),
+            );
+        }
         self.collapsed_endpoints.retain(|endpoint_id| {
             next.iter()
                 .any(|endpoint| &endpoint.endpoint_id == endpoint_id)

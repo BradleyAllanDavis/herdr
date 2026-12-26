@@ -1,4 +1,5 @@
-//! Per-machine grouping of the federated agent panel (`agent_panel_sort = "machines"`).
+//! Per-machine grouping of the federated agent panel (`agent_panel_sort = "machines"`,
+//! or an agent view sorted by the token `machine`).
 //!
 //! Ordering lives here so the sidebar, keyboard navigation and the mobile list
 //! agree on one sequence. Header rows are presentation only: they are never
@@ -17,8 +18,30 @@ use super::*;
 ///
 /// A client with only its Local endpoint has nothing to separate, so it stays
 /// identical to `priority`.
-pub(super) fn wants_headers(endpoints: &[ClientShellEndpoint], config: &ClientShellConfig) -> bool {
-    config.agent_panel_sort == crate::config::AgentPanelSortConfig::Machines && endpoints.len() > 1
+pub(super) fn wants_headers(
+    endpoints: &[ClientShellEndpoint],
+    active_endpoint_id: &ClientEndpointId,
+    config: &ClientShellConfig,
+) -> bool {
+    endpoints.len() > 1
+        && (config.agent_panel_sort == crate::config::AgentPanelSortConfig::Machines
+            || matches!(
+                super::aggregate_navigation::active_agent_view(endpoints, active_endpoint_id),
+                Some(Ok(Some(view))) if view_groups_by_machine(view)
+            ))
+}
+
+/// An agent view asks for host grouping by sorting on the single token `machine`.
+/// To the server it is an ordinary token sort, so a plugin can switch the grouping
+/// on and off at runtime without the server knowing about hosts.
+pub(super) fn view_groups_by_machine(view: &crate::api::schema::AgentViewSetParams) -> bool {
+    matches!(
+        view.sort.as_slice(),
+        [sort] if matches!(
+            &sort.field,
+            crate::api::schema::AgentViewSortField::Token { token } if token == "machine"
+        )
+    )
 }
 
 /// Group rows by endpoint in catalog order (Local first), stale endpoints last,
