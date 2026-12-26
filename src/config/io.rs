@@ -212,6 +212,15 @@ pub fn config_diagnostic_summary(diagnostics: &[String]) -> Option<String> {
     let read_error = diagnostics
         .iter()
         .any(|diagnostic| diagnostic.starts_with("config read error:"));
+    // Unknown keys are ignored and usually just mean an older process is reading a newer
+    // config: a short chip, not a sentence.
+    if diagnostics
+        .iter()
+        .all(|diagnostic| diagnostic.starts_with("unknown config key "))
+    {
+        return Some("! config".to_string());
+    }
+
     let impact = if diagnostics
         .iter()
         .any(|diagnostic| diagnostic.contains("using defaults"))
@@ -230,11 +239,6 @@ pub fn config_diagnostic_summary(diagnostics: &[String]) -> Option<String> {
         } else {
             " invalid; keeping current config"
         }
-    } else if diagnostics
-        .iter()
-        .all(|diagnostic| diagnostic.starts_with("unknown config key "))
-    {
-        " has unknown keys"
     } else {
         ""
     };
@@ -801,7 +805,7 @@ mod tests {
 
         assert_eq!(
             config_diagnostic_summary(&diagnostics).as_deref(),
-            Some("config.toml has unknown keys; herdr config check")
+            Some("! config")
         );
     }
 
