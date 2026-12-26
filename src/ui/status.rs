@@ -6,7 +6,6 @@ use ratatui::{
     widgets::{Block, Borders, Clear, Paragraph, Widget},
 };
 
-use super::widgets::panel_contrast_fg;
 use crate::{
     app::state::{CopyFeedback, Palette},
     config::ToastClipboardPosition,
@@ -94,10 +93,7 @@ pub(crate) fn render_config_diagnostic_buffer(
     palette: &Palette,
     mut covered: impl FnMut(Rect),
 ) -> u16 {
-    let style = Style::default()
-        .fg(panel_contrast_fg(palette))
-        .bg(palette.yellow)
-        .add_modifier(Modifier::BOLD);
+    let style = Style::default().fg(palette.yellow).bg(palette.panel_bg);
     let mut rendered_rows = 0u16;
 
     for (row, line) in message

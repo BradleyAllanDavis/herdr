@@ -5,9 +5,7 @@ pub(super) fn merged_config_diagnostic(
     endpoint: Option<&str>,
 ) -> Option<String> {
     match (local, endpoint) {
-        (Some(local), Some(endpoint)) if local == endpoint => {
-            Some(format!("client + endpoint: {local}"))
-        }
+        (Some(local), Some(endpoint)) if local == endpoint => Some(local.to_owned()),
         (Some(local), Some(endpoint)) => Some(format!("client: {local}\nendpoint: {endpoint}")),
         (Some(local), None) => Some(local.to_owned()),
         (None, Some(endpoint)) => Some(endpoint.to_owned()),

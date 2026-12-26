@@ -2283,10 +2283,7 @@ mod tests {
             vec!["unknown config key ui.mouse_captur; ignoring key"]
         );
         assert_eq!(app.state.pane_borders, target_pane_borders);
-        assert_eq!(
-            app.state.config_diagnostic.as_deref(),
-            Some("config.toml has unknown keys; herdr config check")
-        );
+        assert_eq!(app.state.config_diagnostic.as_deref(), Some("! config"));
 
         std::env::remove_var(crate::config::CONFIG_PATH_ENV_VAR);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());

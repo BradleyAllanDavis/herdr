@@ -519,7 +519,7 @@ fn startup_config_diagnostics_are_client_rendered_and_persist_until_replaced() {
     state.set_snapshot(Box::new(shared_snapshot));
     assert_eq!(
         state.config_diagnostic.as_deref(),
-        Some("client + endpoint: local config warning")
+        Some("local config warning")
     );
 
     let mut endpoint_snapshot = snapshot();
