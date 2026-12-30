@@ -1,4 +1,5 @@
 use super::render::put_text;
+use super::stream_groups::{self, StreamEntry, StreamLine};
 use super::*;
 
 pub(super) fn render_collapsed(
@@ -9,7 +10,7 @@ pub(super) fn render_collapsed(
     config: &ClientShellConfig,
     hits: &mut ShellHitMap,
 ) {
-    let rows = agent_rows(endpoints, active_endpoint_id, config);
+    let rows = agent_rows(endpoints, active_endpoint_id, config, false);
     for (index, row) in rows.into_iter().take(area.height as usize).enumerate() {
         let rect = Rect::new(area.x, area.y + index as u16, area.width, 1);
         if row.agent.focused {
@@ -49,6 +50,7 @@ pub(super) fn render_expanded(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     config: &ClientShellConfig,
+    opened_streams: &HashSet<String>,
     agent_scroll: &mut usize,
     hits: &mut ShellHitMap,
 ) {
@@ -61,11 +63,20 @@ pub(super) fn render_expanded(
     ) {
         return;
     }
-    let rows = agent_rows(endpoints, active_endpoint_id, config);
+    let opened_streams =
+        stream_groups::opened_if_grouped(endpoints, active_endpoint_id, config, opened_streams);
+    let rows = agent_rows(
+        endpoints,
+        active_endpoint_id,
+        config,
+        opened_streams.is_some(),
+    );
     let entries = list_entries(
         rows,
         super::machine_groups::wants_headers(endpoints, active_endpoint_id, config),
+        opened_streams,
     );
+    let grouped = matches!(entries.first(), Some(ListEntry::Stream(_)));
     super::agent_sidebar::render_agent_list(
         buffer,
         area,
@@ -75,7 +86,7 @@ pub(super) fn render_expanded(
         agent_scroll,
         hits,
         |entry| match entry {
-            ListEntry::Header { .. } => 1,
+            ListEntry::Header { .. } | ListEntry::Stream(_) => 1,
             ListEntry::Agent(row) => row.agent.rows.len(),
         },
         |buffer, rect, entry, hits| {
@@ -87,9 +98,19 @@ pub(super) fn render_expanded(
                     );
                     return;
                 }
+                ListEntry::Stream(line) => {
+                    stream_groups::render_line(buffer, rect, line, config);
+                    hits.streams.push((rect, line.name.clone()));
+                    return;
+                }
                 ListEntry::Agent(row) => row,
             };
-            super::agent_sidebar::render_agent_row(buffer, rect, &row.agent, config);
+            let drawn = if grouped {
+                stream_groups::indented(rect)
+            } else {
+                rect
+            };
+            super::agent_sidebar::render_agent_row(buffer, drawn, &row.agent, config);
             if row.stale {
                 buffer.set_style(
                     rect,
@@ -114,29 +135,51 @@ impl ClientShellState {
         if body_height == 0 {
             return;
         }
-        // Same entries the panel renders, so machine headers count toward the
-        // scroll metrics and the target index matches what is on screen.
+        // Same entries the panel renders, so headers and folded streams count toward
+        // the scroll metrics and the target index matches what is on screen.
+        let opened_streams = stream_groups::opened_if_grouped(
+            &self.endpoints,
+            &self.active_endpoint_id,
+            &self.config,
+            &self.opened_streams,
+        );
+        let rows = agent_rows(
+            &self.endpoints,
+            &self.active_endpoint_id,
+            &self.config,
+            opened_streams.is_some(),
+        );
+        let is_target = |row: &EndpointAgentRow| {
+            &row.endpoint_id == endpoint_id && row.agent.pane_id == pane_id
+        };
+        let Some(stream) = rows
+            .iter()
+            .find(|row| is_target(row))
+            .map(|row| stream_groups::stream_name(&row.agent).to_owned())
+        else {
+            return;
+        };
         let entries = list_entries(
-            agent_rows(&self.endpoints, &self.active_endpoint_id, &self.config),
+            rows,
             super::machine_groups::wants_headers(
                 &self.endpoints,
                 &self.active_endpoint_id,
                 &self.config,
             ),
+            opened_streams,
         );
-        let Some(target) = entries.iter().position(|entry| {
-            matches!(
-                entry,
-                ListEntry::Agent(row)
-                    if &row.endpoint_id == endpoint_id && row.agent.pane_id == pane_id
-            )
+        // A folded target is revealed as its stream line.
+        let Some(target) = entries.iter().position(|entry| match entry {
+            ListEntry::Agent(row) => is_target(row),
+            ListEntry::Stream(line) => !line.opened && line.name == stream,
+            ListEntry::Header { .. } => false,
         }) else {
             return;
         };
         let heights = entries
             .iter()
             .map(|entry| match entry {
-                ListEntry::Header { .. } => 1,
+                ListEntry::Header { .. } | ListEntry::Stream(_) => 1,
                 ListEntry::Agent(row) => row.agent.rows.len().max(1).min(u16::MAX as usize) as u16,
             })
             .collect::<Vec<_>>();
@@ -154,9 +197,10 @@ impl ClientShellState {
     }
 }
 
-/// One entry of the expanded agent list: a machine header or an agent.
+/// One entry of the expanded agent list: a machine header, a stream line or an agent.
 enum ListEntry {
     Header { label: String, stale: bool },
+    Stream(StreamLine),
     Agent(EndpointAgentRow),
 }
 
@@ -164,7 +208,21 @@ enum ListEntry {
 /// Headers are only drawn when every endpoint's rows form one contiguous run
 /// (true for the `machines` sort); an agent view with its own sort can
 /// interleave machines, and a header per run would then repeat a machine.
-fn list_entries(rows: Vec<EndpointAgentRow>, headers: bool) -> Vec<ListEntry> {
+fn list_entries(
+    rows: Vec<EndpointAgentRow>,
+    headers: bool,
+    opened_streams: Option<&HashSet<String>>,
+) -> Vec<ListEntry> {
+    // A view asks for stream lines or machine headers, never both.
+    if opened_streams.is_some() {
+        return stream_groups::fold(rows, opened_streams, |row| (&row.agent, row.stale))
+            .into_iter()
+            .map(|entry| match entry {
+                StreamEntry::Line(line) => ListEntry::Stream(line),
+                StreamEntry::Agent(row) => ListEntry::Agent(row),
+            })
+            .collect();
+    }
     let headers = headers && endpoints_are_contiguous(rows.iter().map(|row| &row.endpoint_id));
     let mut entries = Vec::with_capacity(rows.len());
     let mut previous: Option<ClientEndpointId> = None;
@@ -235,6 +293,7 @@ fn agent_rows(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
     config: &ClientShellConfig,
+    grouped_by_stream: bool,
 ) -> Vec<EndpointAgentRow> {
     let mut rendered_rows = endpoints
         .iter()
@@ -249,6 +308,7 @@ fn agent_rows(
                             &agent.pane_id,
                             config,
                             Some(&endpoint.label),
+                            grouped_by_stream,
                         )
                     })
                     .map(|mut agent| {

@@ -920,7 +920,18 @@ impl ClientShellState {
                     _ => unreachable!("relative agent action"),
                 };
                 let pane_id = agents[next].clone();
-                if !self
+                // With stream lines, list positions are not agent positions.
+                if super::stream_groups::opened_if_grouped(
+                    &self.endpoints,
+                    &self.active_endpoint_id,
+                    &self.config,
+                    &self.opened_streams,
+                )
+                .is_some()
+                {
+                    let endpoint_id = self.active_endpoint_id.clone();
+                    self.reveal_endpoint_agent(&endpoint_id, &pane_id, self.hits.agent_body.height);
+                } else if !self
                     .hits
                     .agents
                     .iter()

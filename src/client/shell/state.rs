@@ -98,6 +98,8 @@ pub(super) struct ShellHitMap {
     pub(super) pane_splits: Vec<PaneSplitHit>,
     pub(super) agents: Vec<(Rect, String)>,
     pub(super) endpoint_agents: Vec<(Rect, ClientEndpointId, String)>,
+    /// Stream lines in the agent panel, by stream name.
+    pub(super) streams: Vec<(Rect, String)>,
     pub(super) agent_body: Rect,
     pub(super) agent_scrollbar: Rect,
     pub(super) agent_scroll_metrics: Option<crate::pane::ScrollMetrics>,
@@ -907,6 +909,9 @@ pub(crate) struct ClientShellState {
     pub(super) endpoints: Vec<ClientShellEndpoint>,
     pub(super) active_endpoint_id: ClientEndpointId,
     pub(super) collapsed_endpoints: HashSet<ClientEndpointId>,
+    /// Stream lines clicked open. Names, not row references: rows borrow from server snapshots
+    /// that are replaced on every update.
+    pub(super) opened_streams: HashSet<String>,
     pub(super) mode: ClientShellMode,
     pub(super) navigate_workspace_id: Option<WorkspaceNavigationTarget>,
     pub(super) pending_workspace_highlight: Option<PendingWorkspaceHighlight>,
@@ -1089,6 +1094,7 @@ impl ClientShellState {
             endpoints: vec![local_endpoint(&local_label)],
             active_endpoint_id: ClientEndpointId::Local,
             collapsed_endpoints,
+            opened_streams: HashSet::new(),
             mode: ClientShellMode::Terminal,
             navigate_workspace_id: None,
             pending_workspace_highlight: None,

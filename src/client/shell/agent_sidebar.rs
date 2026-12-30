@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ratatui::{
     buffer::Buffer,
@@ -8,6 +8,7 @@ use ratatui::{
     widgets::{Paragraph, Widget},
 };
 
+use super::stream_groups::{self, StreamEntry};
 use super::*;
 
 pub(super) struct AgentRow {
@@ -15,6 +16,9 @@ pub(super) struct AgentRow {
     pub(super) status: crate::api::schema::AgentStatus,
     pub(super) focused: bool,
     pub(super) rows: Vec<Vec<crate::ui::ResolvedToken>>,
+    /// The `stream` and `need` pane tokens, for [`super::stream_groups`].
+    pub(super) stream: Option<String>,
+    pub(super) need: Option<String>,
 }
 
 pub(super) fn ordered_agent_pane_ids(
@@ -54,6 +58,7 @@ pub(super) fn render_agent_panel(
     area: Rect,
     snapshot: &ClientShellSnapshot,
     config: &ClientShellConfig,
+    opened_streams: Option<&HashSet<String>>,
     agent_scroll: &mut usize,
     hits: &mut ShellHitMap,
 ) {
@@ -67,11 +72,13 @@ pub(super) fn render_agent_panel(
         return;
     }
 
-    let rows = agent_rows(snapshot, config, None);
+    let rows = agent_rows(snapshot, config, None, opened_streams.is_some());
+    let entries = stream_groups::fold(rows, opened_streams, |row| (row, false));
+    let grouped = matches!(entries.first(), Some(StreamEntry::Line(_)));
     render_agent_list(
         buffer,
         area,
-        &rows,
+        &entries,
         snapshot
             .agent_view_label
             .as_ref()
@@ -79,10 +86,24 @@ pub(super) fn render_agent_panel(
         config,
         agent_scroll,
         hits,
-        |row| row.rows.len(),
-        |buffer, rect, row, hits| {
-            hits.agents.push((rect, row.pane_id.clone()));
-            render_agent_row(buffer, rect, row, config);
+        |entry| match entry {
+            StreamEntry::Line(_) => 1,
+            StreamEntry::Agent(row) => row.rows.len(),
+        },
+        |buffer, rect, entry, hits| match entry {
+            StreamEntry::Line(line) => {
+                stream_groups::render_line(buffer, rect, line, config);
+                hits.streams.push((rect, line.name.clone()));
+            }
+            StreamEntry::Agent(row) => {
+                hits.agents.push((rect, row.pane_id.clone()));
+                let drawn = if grouped {
+                    stream_groups::indented(rect)
+                } else {
+                    rect
+                };
+                render_agent_row(buffer, drawn, row, config);
+            }
         },
     );
 }
@@ -239,10 +260,11 @@ pub(super) fn agent_rows(
     snapshot: &ClientShellSnapshot,
     config: &ClientShellConfig,
     machine: Option<&str>,
+    grouped_by_stream: bool,
 ) -> Vec<AgentRow> {
     ordered_agent_pane_ids(snapshot, config.agent_panel_sort)
         .into_iter()
-        .filter_map(|pane_id| agent_row(snapshot, &pane_id, config, machine))
+        .filter_map(|pane_id| agent_row(snapshot, &pane_id, config, machine, grouped_by_stream))
         .collect()
 }
 
@@ -251,6 +273,7 @@ pub(super) fn agent_row(
     pane_id: &str,
     config: &ClientShellConfig,
     machine: Option<&str>,
+    grouped_by_stream: bool,
 ) -> Option<AgentRow> {
     let agent = snapshot
         .agents
@@ -284,7 +307,13 @@ pub(super) fn agent_row(
         .iter()
         .cloned()
         .collect::<HashMap<_, _>>();
-    let tokens = agent.tokens.iter().cloned().collect::<HashMap<_, _>>();
+    let mut tokens = agent.tokens.iter().cloned().collect::<HashMap<_, _>>();
+    let stream = tokens.get("stream").cloned();
+    let need = tokens.get("need").cloned();
+    if grouped_by_stream {
+        // The stream line above already names it.
+        tokens.remove("stream");
+    }
     let state_text = labels
         .get(status_text(agent.agent_status))
         .map(String::as_str)
@@ -316,6 +345,8 @@ pub(super) fn agent_row(
         status: agent.agent_status,
         focused: agent.focused,
         rows,
+        stream,
+        need,
     })
 }
 

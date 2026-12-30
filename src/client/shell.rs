@@ -33,6 +33,7 @@ mod render;
 mod scroll;
 mod settings;
 mod state;
+mod stream_groups;
 mod surface_patch;
 mod text_editor;
 mod word_selection;

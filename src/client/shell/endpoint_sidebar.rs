@@ -561,6 +561,7 @@ pub(super) fn render_expanded(
         state.endpoints,
         state.active_endpoint_id,
         config,
+        state.opened_streams,
         state.agent_scroll,
         hits,
     );

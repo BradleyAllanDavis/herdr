@@ -18,7 +18,7 @@ fn profile(id_digit: char, label: &str) -> SavedSshEndpoint {
     }
 }
 
-fn agent(pane: &str, name: &str, status: AgentStatus, seq: u64) -> ClientShellAgent {
+pub(super) fn agent(pane: &str, name: &str, status: AgentStatus, seq: u64) -> ClientShellAgent {
     ClientShellAgent {
         pane_id: pane.into(),
         workspace_id: "ws_1".into(),
@@ -37,7 +37,7 @@ fn agent(pane: &str, name: &str, status: AgentStatus, seq: u64) -> ClientShellAg
     }
 }
 
-fn machines_config(configure: impl FnOnce(&mut Config)) -> ClientShellConfig {
+pub(super) fn machines_config(configure: impl FnOnce(&mut Config)) -> ClientShellConfig {
     let mut config = Config::default();
     config.ui.agent_panel_sort = AgentPanelSortConfig::Machines;
     config.ui.sidebar.agents.rows = vec![vec![AgentSidebarToken::Agent]];
@@ -47,7 +47,7 @@ fn machines_config(configure: impl FnOnce(&mut Config)) -> ClientShellConfig {
 
 /// Local plus the given saved machines, each with the given agents.
 /// `online` false leaves a machine reconnecting (stale) with its cached snapshot.
-fn federated(
+pub(super) fn federated(
     config: ClientShellConfig,
     machines: &[(&str, char, bool, Vec<ClientShellAgent>)],
     local_agents: Vec<ClientShellAgent>,
@@ -78,7 +78,7 @@ fn federated(
     (state, ids)
 }
 
-fn frame_lines(state: &mut ClientShellState) -> Vec<String> {
+pub(super) fn frame_lines(state: &mut ClientShellState) -> Vec<String> {
     let frame = state.compose(100, 28).expect("frame");
     frame
         .cells
@@ -91,7 +91,7 @@ fn frame_lines(state: &mut ClientShellState) -> Vec<String> {
         .collect()
 }
 
-fn line_index(lines: &[String], needle: &str) -> usize {
+pub(super) fn line_index(lines: &[String], needle: &str) -> usize {
     lines
         .iter()
         .position(|line| line.contains(needle))

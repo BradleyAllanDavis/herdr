@@ -435,6 +435,12 @@ pub(crate) fn render_sidebar(
         detail_area,
         snapshot,
         config,
+        super::super::stream_groups::opened_if_grouped(
+            state.endpoints,
+            state.active_endpoint_id,
+            config,
+            state.opened_streams,
+        ),
         state.agent_scroll,
         hits,
     );
