@@ -519,6 +519,58 @@ impl Default for SpacesSidebarConfig {
 pub struct SidebarConfig {
     pub agents: AgentsSidebarConfig,
     pub spaces: SpacesSidebarConfig,
+    /// Named column arrangements, cycled by `keys.cycle_sidebar_layout`. The first one is the
+    /// startup layout. Empty keeps the single left sidebar.
+    #[serde(
+        deserialize_with = "deserialize_sidebar_layouts",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub layouts: Vec<SidebarLayout>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SidebarComponent {
+    Spaces,
+    Agents,
+}
+
+/// One arrangement of the sidebar components into columns beside the panes. Each column stacks
+/// its components top to bottom; an empty list means no column on that side.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct SidebarLayout {
+    pub name: String,
+    #[serde(default)]
+    pub left: Vec<SidebarComponent>,
+    #[serde(default)]
+    pub right: Vec<SidebarComponent>,
+    /// Width of the right column. The left column keeps `ui.sidebar_width` and its drag.
+    #[serde(default = "default_right_width")]
+    pub right_width: u16,
+}
+
+fn default_right_width() -> u16 {
+    40
+}
+
+fn deserialize_sidebar_layouts<'de, D>(deserializer: D) -> Result<Vec<SidebarLayout>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let layouts = Vec::<SidebarLayout>::deserialize(deserializer)?;
+    for layout in &layouts {
+        let mut seen = Vec::new();
+        for component in layout.left.iter().chain(&layout.right) {
+            if seen.contains(component) {
+                return Err(serde::de::Error::custom(format!(
+                    "sidebar layout `{}` lists a component twice",
+                    layout.name
+                )));
+            }
+            seen.push(*component);
+        }
+    }
+    Ok(layouts)
 }
 
 #[cfg(test)]
@@ -646,6 +698,30 @@ rows = [[{ token = "git_status", fg = "#ff00aa" }], [{ token = "$jj", bold = tru
         let (token, style) = config.ui.sidebar.spaces.rows[1][0].parts();
         assert_eq!(token, &SpaceSidebarToken::Custom("jj".into()));
         assert_eq!(style.bold, Some(true));
+    }
+
+    #[test]
+    fn sidebar_layouts_parse_and_reject_repeated_components() {
+        assert!(SidebarConfig::default().layouts.is_empty());
+        let config: SidebarConfig = toml::from_str(
+            "[[layouts]]\nname = 'a'\nleft = ['spaces']\nright = ['agents']\n[[layouts]]\nname = 'b'",
+        )
+        .expect("sidebar layouts");
+        assert_eq!(config.layouts[0].right, [SidebarComponent::Agents]);
+        assert_eq!(config.layouts[0].right_width, 40);
+        assert!(config.layouts[1].left.is_empty() && config.layouts[1].right.is_empty());
+
+        for columns in [
+            "left = ['agents', 'agents']",
+            "left = ['spaces']\nright = ['spaces']",
+            "left = ['command']",
+        ] {
+            let input = format!("[[layouts]]\nname = 'x'\n{columns}");
+            assert!(
+                toml::from_str::<SidebarConfig>(&input).is_err(),
+                "{columns}"
+            );
+        }
     }
 
     #[test]

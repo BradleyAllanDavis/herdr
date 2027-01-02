@@ -19,6 +19,16 @@ impl ClientShellState {
                 outcome.resize = true;
                 self.persist_chrome_preferences(outcome);
             }
+            crate::input::KeybindMatch::Action(crate::input::KeybindAction::CycleSidebarLayout) => {
+                let count = self.config.sidebar_layouts.len();
+                if count > 1 {
+                    self.config.sidebar_layout = (self.config.sidebar_layout + 1) % count;
+                    self.reveal_navigation_workspace = true;
+                    self.invalidate_pane_surface();
+                    outcome.repaint = true;
+                    outcome.resize = true;
+                }
+            }
             crate::input::KeybindMatch::Action(action) => {
                 if self.workspace_preview_action_blocked()
                     && matches!(

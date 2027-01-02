@@ -842,6 +842,12 @@
           "description": "Toggle sidebar collapse."
         },
         {
+          "key": "keys.cycle_sidebar_layout",
+          "type": "keybinding",
+          "default": "unset",
+          "description": "Switch to the next ui.sidebar.layouts entry. Unset by default."
+        },
+        {
           "key": "keys.sound_volume_up",
           "type": "keybinding",
           "default": "unset",

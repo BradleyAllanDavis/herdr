@@ -55,7 +55,7 @@ pub(crate) fn render_collapsed_sidebar(
     let palette = &config.palette;
     let selection_background = workspace_selection_background(palette);
     let active_background = workspace_active_background(palette, selected_workspace_id.is_some());
-    render_sidebar_background(buffer, area, palette);
+    render_sidebar_background(buffer, area, area.right().saturating_sub(1), palette);
     let (workspace_area, divider_y, detail_area) = collapsed_sidebar_sections(area);
     for (index, workspace) in snapshot
         .workspaces
@@ -198,23 +198,41 @@ pub(crate) fn render_collapsed_sidebar(
 
 pub(crate) fn render_sidebar(
     buffer: &mut Buffer,
-    area: Rect,
+    spaces_area: Rect,
+    agents_area: Rect,
+    snapshot: &ClientShellSnapshot,
+    config: &ClientShellConfig,
+    state: &mut ShellRenderState<'_>,
+    hits: &mut ShellHitMap,
+) {
+    if !spaces_area.is_empty() {
+        render_spaces(buffer, spaces_area, snapshot, config, state, hits);
+    }
+    super::render_agent_panel(
+        buffer,
+        agents_area,
+        snapshot,
+        config,
+        super::super::stream_groups::opened_if_grouped(
+            state.endpoints,
+            state.active_endpoint_id,
+            config,
+            state.opened_streams,
+        ),
+        state.agent_scroll,
+        hits,
+    );
+}
+
+fn render_spaces(
+    buffer: &mut Buffer,
+    workspace_area: Rect,
     snapshot: &ClientShellSnapshot,
     config: &ClientShellConfig,
     state: &mut ShellRenderState<'_>,
     hits: &mut ShellHitMap,
 ) {
     let palette = &config.palette;
-    render_sidebar_background(buffer, area, palette);
-    hits.sidebar_divider = if area.is_empty() {
-        Rect::default()
-    } else {
-        Rect::new(area.right().saturating_sub(1), area.y, 1, area.height)
-    };
-    let (workspace_area, detail_area) =
-        crate::ui::expanded_sidebar_sections(area, state.sidebar_section_split);
-    hits.sidebar_section_divider =
-        crate::ui::sidebar_section_divider_rect(area, state.sidebar_section_split);
     put_text(
         buffer,
         workspace_area.x,
@@ -391,16 +409,17 @@ pub(crate) fn render_sidebar(
             " new",
             Style::default().fg(palette.overlay0),
         );
+        let footer = super::footer_beside_toggle(workspace_area, hits);
         let attention = super::super::global_menu::global_menu_attention(snapshot);
-        let launcher_width = if attention { 8 } else { 6 }.min(workspace_area.width);
+        let launcher_width = if attention { 8 } else { 6 }.min(footer.width);
         hits.global_launcher = Rect::new(
-            workspace_area.right().saturating_sub(launcher_width),
+            footer.right().saturating_sub(launcher_width),
             footer_y,
             launcher_width,
             1,
         );
         if attention {
-            let start_x = workspace_area.right().saturating_sub(6);
+            let start_x = footer.right().saturating_sub(6);
             put_text(
                 buffer,
                 start_x,
@@ -422,43 +441,13 @@ pub(crate) fn render_sidebar(
         } else {
             put_right_text(
                 buffer,
-                workspace_area,
+                footer,
                 footer_y,
                 "menu",
                 Style::default().fg(palette.overlay0),
             );
         }
     }
-
-    super::render_agent_panel(
-        buffer,
-        detail_area,
-        snapshot,
-        config,
-        super::super::stream_groups::opened_if_grouped(
-            state.endpoints,
-            state.active_endpoint_id,
-            config,
-            state.opened_streams,
-        ),
-        state.agent_scroll,
-        hits,
-    );
-
-    hits.sidebar_toggle = Rect::new(
-        area.right().saturating_sub(2),
-        area.bottom().saturating_sub(1),
-        u16::from(area.width > 1),
-        u16::from(area.height > 0),
-    );
-    put_text(
-        buffer,
-        hits.sidebar_toggle.x,
-        hits.sidebar_toggle.y,
-        hits.sidebar_toggle.width,
-        "«",
-        Style::default().fg(palette.overlay0),
-    );
 }
 
 pub(crate) fn workspace_entries(

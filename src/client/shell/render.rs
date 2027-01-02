@@ -16,15 +16,132 @@ pub(super) use tabs::{render_tab_bar, tab_bar_status_width};
 pub(in crate::client::shell) fn render_sidebar_background(
     buffer: &mut Buffer,
     area: Rect,
+    separator_x: u16,
     palette: &Palette,
 ) {
     buffer.set_style(area, Style::default().bg(palette.sidebar_bg));
-    let separator_x = area.right().saturating_sub(1);
     for y in area.y..area.bottom() {
         if let Some(cell) = buffer.cell_mut((separator_x, y)) {
             cell.set_symbol("│");
             cell.set_style(Style::default().fg(palette.surface_dim));
         }
+    }
+}
+
+/// Paint the sidebar columns and return where the spaces and agents sections go. An empty
+/// rectangle means the active layout does not show that section. `expand_left` is false when the
+/// left column is drawn as the collapsed strip by its own renderer.
+fn render_sidebar_columns(
+    buffer: &mut Buffer,
+    layout: ClientShellLayout,
+    config: &ClientShellConfig,
+    section_split: f32,
+    expand_left: bool,
+    hits: &mut ShellHitMap,
+) -> (Rect, Rect) {
+    let (left, right, _) = config.sidebar_columns();
+    let mut spaces = Rect::default();
+    let mut agents = Rect::default();
+    for (area, components, on_right) in [
+        (layout.sidebar, left, false),
+        (layout.sidebar_right, right, true),
+    ] {
+        if area.is_empty() || (!on_right && !expand_left) {
+            continue;
+        }
+        let separator_x = if on_right { area.x } else { area.right() - 1 };
+        render_sidebar_background(buffer, area, separator_x, &config.palette);
+        // The section helpers leave the last column for the separator; shifting by one puts the
+        // right column's content after its left-edge separator.
+        let content = Rect {
+            x: area.x + u16::from(on_right),
+            ..area
+        };
+        if !on_right {
+            // Only the left column resizes by drag and collapses.
+            hits.sidebar_divider = Rect::new(separator_x, area.y, 1, area.height);
+            hits.sidebar_toggle = Rect::new(
+                area.right().saturating_sub(2),
+                area.bottom().saturating_sub(1),
+                u16::from(area.width > 1),
+                u16::from(area.height > 0),
+            );
+        }
+        let sections = if components.len() > 1 {
+            hits.sidebar_section_divider =
+                crate::ui::sidebar_section_divider_rect(content, section_split);
+            hits.sidebar_section_column = area;
+            let (top, bottom) = crate::ui::expanded_sidebar_sections(content, section_split);
+            [top, bottom]
+        } else {
+            [
+                Rect {
+                    width: area.width - 1,
+                    ..content
+                },
+                Rect::default(),
+            ]
+        };
+        for (component, section) in components.iter().zip(sections) {
+            match component {
+                SidebarComponent::Spaces => spaces = section,
+                SidebarComponent::Agents => agents = section,
+            }
+        }
+    }
+    (spaces, agents)
+}
+
+/// The expanded sidebar: every column of the active layout, plus the collapse button on the left
+/// one. `federated` picks the machine-list renderer over the single-server one.
+pub(super) fn render_expanded_sidebar(
+    buffer: &mut Buffer,
+    layout: ClientShellLayout,
+    snapshot: Option<&ClientShellSnapshot>,
+    config: &ClientShellConfig,
+    federated: bool,
+    expand_left: bool,
+    state: &mut ShellRenderState<'_>,
+    hits: &mut ShellHitMap,
+) {
+    let (spaces, agents) = render_sidebar_columns(
+        buffer,
+        layout,
+        config,
+        state.sidebar_section_split,
+        expand_left,
+        hits,
+    );
+    match snapshot.filter(|_| !federated) {
+        Some(snapshot) => render_sidebar(buffer, spaces, agents, snapshot, config, state, hits),
+        None => super::endpoint_sidebar::render_expanded(
+            buffer, spaces, agents, snapshot, config, state, hits,
+        ),
+    }
+    // Last, so the button is painted over the agent scrollbar.
+    if expand_left {
+        put_text(
+            buffer,
+            hits.sidebar_toggle.x,
+            hits.sidebar_toggle.y,
+            hits.sidebar_toggle.width,
+            "«",
+            Style::default().fg(config.palette.overlay0),
+        );
+    }
+}
+
+/// The spaces footer shares its row with the collapse button when spaces fill the left column's
+/// bottom; keep "menu" clear of it.
+pub(super) fn footer_beside_toggle(section: Rect, hits: &ShellHitMap) -> Rect {
+    let toggle = hits.sidebar_toggle;
+    if toggle.y + 1 == section.bottom() && toggle.x >= section.x && toggle.x < section.right() {
+        Rect {
+            width: toggle.x - section.x,
+            ..section
+        }
+    } else {
+        section
     }
 }
 
@@ -268,27 +385,22 @@ pub(super) fn render_shell(
             &mut hits,
         );
     }
-    if layout.sidebar.width > 0 {
-        if state.endpoints.len() > 1 {
-            if state.sidebar_collapsed {
-                super::endpoint_sidebar::render_collapsed(
-                    buffer,
-                    layout.sidebar,
-                    config,
-                    &mut state,
-                    &mut hits,
-                );
-            } else {
-                super::endpoint_sidebar::render_expanded(
-                    buffer,
-                    layout.sidebar,
-                    Some(snapshot),
-                    config,
-                    &mut state,
-                    &mut hits,
-                );
-            }
-        } else if state.sidebar_collapsed {
+    let federated = state.endpoints.len() > 1;
+    let compact_left = state.sidebar_collapsed && layout.sidebar.width > 0;
+    if compact_left {
+        // The strip clamps the list scroll and consumes the reveal request; with a full spaces
+        // list on the right, both belong to that list instead.
+        let scroll = *state.workspace_scroll;
+        let reveal = *state.reveal_navigation_workspace;
+        if federated {
+            super::endpoint_sidebar::render_collapsed(
+                buffer,
+                layout.sidebar,
+                config,
+                &mut state,
+                &mut hits,
+            );
+        } else {
             render_collapsed_sidebar(
                 buffer,
                 layout.sidebar,
@@ -299,16 +411,24 @@ pub(super) fn render_shell(
                     .map(|target| target.workspace_id.as_str()),
                 &mut hits,
             );
-        } else {
-            render_sidebar(
-                buffer,
-                layout.sidebar,
-                snapshot,
-                config,
-                &mut state,
-                &mut hits,
-            );
         }
+        if config.spaces_on_right() {
+            *state.workspace_scroll = scroll;
+            *state.reveal_navigation_workspace = reveal;
+        }
+    }
+    let expand_left = !compact_left && layout.sidebar.width > 0;
+    if expand_left || layout.sidebar_right.width > 0 {
+        render_expanded_sidebar(
+            buffer,
+            layout,
+            Some(snapshot),
+            config,
+            federated,
+            expand_left,
+            &mut state,
+            &mut hits,
+        );
     }
     if layout.tab_bar.height > 0 {
         let accent = super::machine_groups::active_machine_accent(
@@ -331,6 +451,7 @@ pub(super) fn render_shell(
     if !config.mouse_capture {
         hits.sidebar_divider = Rect::default();
         hits.sidebar_section_divider = Rect::default();
+        hits.sidebar_section_column = Rect::default();
         hits.workspace_scrollbar = Rect::default();
         hits.agent_scrollbar = Rect::default();
         hits.agent_sort_toggle = Rect::default();

@@ -30,10 +30,15 @@ impl ClientShellState {
                 .bg(self.config.palette.panel_bg),
         );
         self.hits = ShellHitMap::default();
-        let sidebar = if layout.sidebar.width > 0 {
-            layout.sidebar
+        let has_sidebar = layout.sidebar.width > 0 || layout.sidebar_right.width > 0;
+        // With no column at all (hidden or mobile), the machine list takes the screen.
+        let sidebar = if has_sidebar {
+            layout
         } else {
-            Rect::new(0, 1, cols, rows.saturating_sub(2))
+            ClientShellLayout {
+                sidebar: Rect::new(0, 1, cols, rows.saturating_sub(2)),
+                ..layout
+            }
         };
         let valid_navigation_target = self.mode == ClientShellMode::Navigate
             && self
@@ -50,7 +55,7 @@ impl ClientShellState {
         let local_snapshot = self.snapshot.as_deref().filter(|_| {
             self.endpoints.len() == 1
                 && !self.sidebar_collapsed
-                && layout.sidebar.width > 0
+                && has_sidebar
                 && self.endpoint_status(&self.active_endpoint_id)
                     == Some(ClientEndpointStatus::Online)
         });
@@ -79,25 +84,16 @@ impl ClientShellState {
             dragged_workspace_id: None,
             workspace_drop_indicator_row: None,
         };
-        if let Some(snapshot) = local_snapshot {
-            render::render_sidebar(
-                &mut buffer,
-                sidebar,
-                snapshot,
-                &self.config,
-                &mut render_state,
-                &mut self.hits,
-            );
-        } else {
-            super::endpoint_sidebar::render_expanded(
-                &mut buffer,
-                sidebar,
-                self.snapshot.as_deref(),
-                &self.config,
-                &mut render_state,
-                &mut self.hits,
-            );
-        }
+        render::render_expanded_sidebar(
+            &mut buffer,
+            sidebar,
+            self.snapshot.as_deref(),
+            &self.config,
+            local_snapshot.is_none(),
+            !sidebar.sidebar.is_empty(),
+            &mut render_state,
+            &mut self.hits,
+        );
         if !self.config.mouse_capture {
             self.hits = ShellHitMap::default();
         }
@@ -111,7 +107,7 @@ impl ClientShellState {
                 self.active_endpoint_label()
             )
         });
-        let message_area = if layout.sidebar.width > 0 {
+        let message_area = if has_sidebar {
             layout.pane_surface
         } else {
             Rect::new(0, 0, cols, 1)

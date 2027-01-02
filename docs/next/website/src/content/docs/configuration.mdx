@@ -480,6 +480,8 @@ Metadata reporters provide values only; styling stays in the local sidebar confi
 
 Sidebar row settings affect only the expanded desktop sidebar. Collapsed and mobile views keep their compact layouts.
 
+`[[ui.sidebar.layouts]]` names arrangements of the two sidebar sections, and `keys.cycle_sidebar_layout` switches between them. The first entry is the startup layout. Each has `left` and `right` lists of `"spaces"` and `"agents"` (top to bottom, each at most once, an empty list draws no column) and `right_width` (default 40). Only the left column collapses and resizes by drag. Without any entry the sidebar is the single left column.
+
 ## Notifications
 
 Herdr can notify you when a background agent finishes or needs input:

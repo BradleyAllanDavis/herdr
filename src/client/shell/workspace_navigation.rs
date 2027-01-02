@@ -108,7 +108,8 @@ impl ClientShellState {
             let Some(snapshot) = endpoint.snapshot.as_deref() else {
                 continue;
             };
-            let entries = if self.sidebar_collapsed && !mobile && surface_available {
+            let compact = self.sidebar_collapsed && !self.config.spaces_on_right();
+            let entries = if compact && !mobile && surface_available {
                 snapshot
                     .workspaces
                     .iter()

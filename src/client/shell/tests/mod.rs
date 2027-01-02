@@ -262,5 +262,6 @@ mod machine_groups;
 mod mobile;
 mod mouse_selection;
 mod popup_focus_projection;
+mod sidebar_layouts;
 mod startup_overlays;
 mod stream_groups;

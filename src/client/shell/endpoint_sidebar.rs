@@ -21,7 +21,7 @@ pub(super) fn render_collapsed(
     hits: &mut ShellHitMap,
 ) {
     let palette = &config.palette;
-    super::render::render_sidebar_background(buffer, area, palette);
+    super::render::render_sidebar_background(buffer, area, area.right().saturating_sub(1), palette);
     let (workspace_area, divider_y, detail_area) = super::sidebar::collapsed_sidebar_sections(area);
     let mut total_rows = 0usize;
     let mut selected_row = None;
@@ -237,23 +237,38 @@ pub(super) fn render_collapsed(
 
 pub(super) fn render_expanded(
     buffer: &mut Buffer,
-    area: Rect,
+    machines_area: Rect,
+    agents_area: Rect,
+    active_snapshot: Option<&ClientShellSnapshot>,
+    config: &ClientShellConfig,
+    state: &mut ShellRenderState<'_>,
+    hits: &mut ShellHitMap,
+) {
+    if !machines_area.is_empty() {
+        render_machines(buffer, machines_area, active_snapshot, config, state, hits);
+    }
+    super::endpoint_agents::render_expanded(
+        buffer,
+        agents_area,
+        active_snapshot.and_then(|snapshot| snapshot.agent_view_label.as_deref()),
+        state.endpoints,
+        state.active_endpoint_id,
+        config,
+        state.opened_streams,
+        state.agent_scroll,
+        hits,
+    );
+}
+
+fn render_machines(
+    buffer: &mut Buffer,
+    workspace_area: Rect,
     active_snapshot: Option<&ClientShellSnapshot>,
     config: &ClientShellConfig,
     state: &mut ShellRenderState<'_>,
     hits: &mut ShellHitMap,
 ) {
     let palette = &config.palette;
-    super::render::render_sidebar_background(buffer, area, palette);
-    hits.sidebar_divider = if area.is_empty() {
-        Rect::default()
-    } else {
-        Rect::new(area.right().saturating_sub(1), area.y, 1, area.height)
-    };
-    let (workspace_area, detail_area) =
-        crate::ui::expanded_sidebar_sections(area, state.sidebar_section_split);
-    hits.sidebar_section_divider =
-        crate::ui::sidebar_section_divider_rect(area, state.sidebar_section_split);
     put_text(
         buffer,
         workspace_area.x,
@@ -534,17 +549,13 @@ pub(super) fn render_expanded(
             &label,
             Style::default().fg(palette.overlay0),
         );
+        let footer = super::render::footer_beside_toggle(workspace_area, hits);
         let attention = active_snapshot.is_some_and(super::global_menu::global_menu_attention);
-        let width = if attention { 8 } else { 6 }.min(workspace_area.width);
-        hits.global_launcher = Rect::new(
-            workspace_area.right().saturating_sub(width),
-            footer_y,
-            width,
-            1,
-        );
+        let width = if attention { 8 } else { 6 }.min(footer.width);
+        hits.global_launcher = Rect::new(footer.right().saturating_sub(width), footer_y, width, 1);
         put_right_text(
             buffer,
-            workspace_area,
+            footer,
             footer_y,
             if attention { "● menu" } else { "menu" },
             Style::default().fg(if attention {
@@ -554,31 +565,6 @@ pub(super) fn render_expanded(
             }),
         );
     }
-    super::endpoint_agents::render_expanded(
-        buffer,
-        detail_area,
-        active_snapshot.and_then(|snapshot| snapshot.agent_view_label.as_deref()),
-        state.endpoints,
-        state.active_endpoint_id,
-        config,
-        state.opened_streams,
-        state.agent_scroll,
-        hits,
-    );
-    hits.sidebar_toggle = Rect::new(
-        area.right().saturating_sub(2),
-        area.bottom().saturating_sub(1),
-        u16::from(area.width > 1),
-        u16::from(area.height > 0),
-    );
-    put_text(
-        buffer,
-        hits.sidebar_toggle.x,
-        hits.sidebar_toggle.y,
-        hits.sidebar_toggle.width,
-        "«",
-        Style::default().fg(palette.overlay0),
-    );
 }
 
 pub(super) fn active_endpoint_label<'a>(state: &'a ShellRenderState<'_>) -> &'a str {

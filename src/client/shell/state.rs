@@ -22,6 +22,8 @@ pub(crate) struct ClientShellConfig {
     pub(super) tab_bar_position: TabBarPositionConfig,
     pub(super) hide_tab_bar_when_single_tab: bool,
     pub(super) spaces: SpacesSidebarConfig,
+    pub(super) sidebar_layouts: Vec<SidebarLayout>,
+    pub(super) sidebar_layout: usize,
     pub(super) agents: crate::config::AgentsSidebarConfig,
     pub(super) agent_panel_sort: crate::config::AgentPanelSortConfig,
     pub(super) status_indicators: crate::config::StatusIndicatorStyle,
@@ -58,7 +60,10 @@ pub(crate) struct ClientShellConfig {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct ClientShellLayout {
+    /// The left sidebar column.
     pub sidebar: Rect,
+    /// The right sidebar column; empty unless the active layout has one.
+    pub sidebar_right: Rect,
     pub tab_bar: Rect,
     pub mobile_header: Rect,
     pub pane_surface: Rect,
@@ -107,6 +112,8 @@ pub(super) struct ShellHitMap {
     pub(super) agent_sort_toggle: Rect,
     pub(super) sidebar_divider: Rect,
     pub(super) sidebar_section_divider: Rect,
+    /// The column the section divider splits, which a drag measures against.
+    pub(super) sidebar_section_column: Rect,
     pub(super) sidebar_toggle: Rect,
     pub(super) new_workspace: Rect,
     pub(super) new_tab: Rect,

@@ -465,6 +465,7 @@ pub struct KeysConfig {
     pub resize_pane_right: BindingConfig,
     /// Toggle sidebar collapse. Default: "prefix+b"
     pub toggle_sidebar: BindingConfig,
+    pub cycle_sidebar_layout: BindingConfig,
     /// Raise the live server notification-sound volume by one step. Unset by default.
     pub sound_volume_up: BindingConfig,
     /// Lower the live server notification-sound volume by one step. Unset by default.
@@ -605,6 +606,7 @@ pub(crate) struct KeysConfigOverlay {
     resize_pane_right: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     toggle_sidebar: Option<BindingConfig>,
+    cycle_sidebar_layout: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     sound_volume_up: Option<BindingConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -721,6 +723,7 @@ impl<'de> Deserialize<'de> for KeysConfig {
         apply_field!(resize_pane_up);
         apply_field!(resize_pane_right);
         apply_field!(toggle_sidebar);
+        apply_field!(cycle_sidebar_layout);
         apply_field!(sound_volume_up);
         apply_field!(sound_volume_down);
         apply_field!(indexed);
@@ -828,6 +831,7 @@ impl KeysConfig {
         copy_effective_action_field!(resize_pane_up, keybinds.resize_pane_up);
         copy_effective_action_field!(resize_pane_right, keybinds.resize_pane_right);
         copy_effective_action_field!(toggle_sidebar, keybinds.toggle_sidebar);
+        copy_effective_action_field!(cycle_sidebar_layout, keybinds.cycle_sidebar_layout);
         copy_effective_action_field!(sound_volume_up, keybinds.sound_volume_up);
         copy_effective_action_field!(sound_volume_down, keybinds.sound_volume_down);
         copy_user_field!(indexed);
@@ -1222,6 +1226,7 @@ impl Default for KeysConfig {
             resize_pane_up: BindingConfig::empty(),
             resize_pane_right: BindingConfig::empty(),
             toggle_sidebar: BindingConfig::one("prefix+b"),
+            cycle_sidebar_layout: BindingConfig::empty(),
             sound_volume_up: BindingConfig::empty(),
             sound_volume_down: BindingConfig::empty(),
             indexed: IndexedKeysConfig::default(),
