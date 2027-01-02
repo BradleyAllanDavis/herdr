@@ -193,6 +193,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # resize_pane_up = ""     # optional, e.g. "ctrl+shift+alt+up"
 # resize_pane_right = ""  # optional, e.g. "ctrl+shift+alt+right"
 # toggle_sidebar = "prefix+b"
+# cycle_agent_view = ""      # optional, e.g. "alt+e" cycles [[ui.sidebar.agents.views]]
 # cycle_sidebar_layout = ""  # optional, e.g. "prefix+shift+b" cycles [[ui.sidebar.layouts]]
 # sound_volume_up = ""    # optional, e.g. "prefix+shift+equal" raises the live server volume by one step
 # sound_volume_down = ""  # optional, e.g. "prefix+shift+minus" lowers the live server volume by one step

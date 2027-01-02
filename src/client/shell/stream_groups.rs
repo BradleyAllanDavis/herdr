@@ -48,7 +48,7 @@ pub(super) fn opened_if_grouped<'a>(
     opened: &'a HashSet<String>,
 ) -> Option<&'a HashSet<String>> {
     let asked = matches!(
-        super::aggregate_navigation::active_agent_view(endpoints, active_endpoint_id),
+        super::aggregate_navigation::active_agent_view(endpoints, active_endpoint_id, config),
         Some(Ok(Some(view))) if matches!(
             view.sort.first().map(|sort| &sort.field),
             Some(AgentViewSortField::Token { token }) if token == "ord"

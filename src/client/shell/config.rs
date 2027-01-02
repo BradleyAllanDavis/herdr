@@ -59,6 +59,10 @@ impl ClientShellState {
                 .then_some(self.config.agent_panel_sort),
             collapsed_groups,
             remote_collapsed_groups,
+            agent_view: self
+                .agent_view_manual
+                .then(|| self.config.client_agent_view()?.label.clone())
+                .flatten(),
         };
         if let Err(error) = preferences::store(path, preferences) {
             self.set_endpoint_error(error);
@@ -122,6 +126,7 @@ impl ClientShellConfig {
             spaces: config.ui.sidebar.spaces.clone(),
             sidebar_layouts: config.ui.sidebar.layouts.clone(),
             sidebar_layout: 0,
+            agent_view: 0,
             agents: config.ui.sidebar.agents.clone(),
             agent_panel_sort: config.ui.agent_panel_sort,
             status_indicators: config.ui.status_indicators,
@@ -391,6 +396,20 @@ impl ClientShellConfig {
         }
 
         diagnostics
+    }
+
+    /// The chosen entry of `ui.sidebar.agents.views`. `None` leaves the view to the server.
+    pub(super) fn client_agent_view(&self) -> Option<&crate::api::schema::AgentViewSetParams> {
+        let views = &self.agents.views;
+        views.get(self.agent_view % views.len().max(1))
+    }
+
+    /// The label of the view the agent list shows, given the label the server reports.
+    pub(super) fn shown_view_label<'a>(&'a self, server: Option<&'a str>) -> Option<&'a str> {
+        match self.client_agent_view() {
+            Some(view) => view.label.as_deref(),
+            None => server,
+        }
     }
 
     /// Components of the left and right columns, and the right column's width, for the active

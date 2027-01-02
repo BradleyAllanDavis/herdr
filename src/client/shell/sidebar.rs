@@ -48,6 +48,7 @@ pub(crate) fn render_collapsed_sidebar(
     buffer: &mut Buffer,
     area: Rect,
     snapshot: &ClientShellSnapshot,
+    agent_pane_ids: Vec<String>,
     config: &ClientShellConfig,
     selected_workspace_id: Option<&str>,
     hits: &mut ShellHitMap,
@@ -127,7 +128,7 @@ pub(crate) fn render_collapsed_sidebar(
         detail_area.width,
         detail_area.height.saturating_sub(1),
     );
-    for (index, pane_id) in super::ordered_agent_pane_ids(snapshot, config.agent_panel_sort)
+    for (index, pane_id) in agent_pane_ids
         .into_iter()
         .take(detail_content.height as usize)
         .enumerate()
@@ -207,6 +208,20 @@ pub(crate) fn render_sidebar(
 ) {
     if !spaces_area.is_empty() {
         render_spaces(buffer, spaces_area, snapshot, config, state, hits);
+    }
+    if config.client_agent_view().is_some() {
+        super::super::endpoint_agents::render_expanded(
+            buffer,
+            agents_area,
+            snapshot.agent_view_label.as_deref(),
+            state.endpoints,
+            state.active_endpoint_id,
+            config,
+            state.opened_streams,
+            state.agent_scroll,
+            hits,
+        );
+        return;
     }
     super::render_agent_panel(
         buffer,

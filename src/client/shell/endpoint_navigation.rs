@@ -110,7 +110,15 @@ impl ClientShellState {
         outcome: &mut ClientShellInput,
     ) -> bool {
         use crate::input::KeybindAction;
-        if !self.multi_endpoint_active() {
+        // A lone server orders agents by its own view; a client view has to be walked here.
+        let own_order = self.config.client_agent_view().is_some()
+            && matches!(
+                action,
+                KeybindAction::PreviousAgent
+                    | KeybindAction::NextAgent
+                    | KeybindAction::FocusAgent(_)
+            );
+        if !self.multi_endpoint_active() && !own_order {
             return false;
         }
         if matches!(
@@ -174,7 +182,7 @@ impl ClientShellState {
             let agents = super::aggregate_navigation::online_agent_targets(
                 &self.endpoints,
                 &self.active_endpoint_id,
-                self.config.agent_panel_sort,
+                &self.config,
             );
             if agents.is_empty() {
                 return true;

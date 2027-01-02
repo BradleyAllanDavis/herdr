@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::api::schema::{AgentViewFilter, AgentViewSetParams, AgentViewSort};
 use crate::detect::Agent;
 
 const MAX_SIDEBAR_ROWS: usize = 16;
@@ -445,6 +446,14 @@ pub struct AgentsSidebarConfig {
     /// `agent_panel_sort = "priority"`). The state icon, state text and git
     /// status keep their own colors, and a token's own `fg` wins.
     pub color_rows_by_machine: bool,
+    /// Agent views the client owns: drawn as buttons in the panel header and cycled by
+    /// `keys.cycle_agent_view`. The chosen one applies to every machine, whatever view a server
+    /// holds. Empty leaves the view to the shown server.
+    #[serde(
+        deserialize_with = "deserialize_agent_views",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub views: Vec<AgentViewSetParams>,
 }
 
 fn deserialize_machine_header<'de, D>(
@@ -485,6 +494,7 @@ impl Default for AgentsSidebarConfig {
             rows_by_agent: BTreeMap::new(),
             row_gap: DEFAULT_SIDEBAR_ROW_GAP,
             machine_header: None,
+            views: Vec::new(),
             color_rows_by_machine: false,
         }
     }
@@ -526,6 +536,36 @@ pub struct SidebarConfig {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub layouts: Vec<SidebarLayout>,
+}
+
+/// An entry of `ui.sidebar.agents.views`: the socket API's `agent.view.set` shape without a source.
+#[derive(Deserialize)]
+struct AgentViewPreset {
+    label: String,
+    #[serde(default)]
+    filter: Option<AgentViewFilter>,
+    #[serde(default)]
+    sort: Vec<AgentViewSort>,
+}
+
+fn deserialize_agent_views<'de, D>(deserializer: D) -> Result<Vec<AgentViewSetParams>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<AgentViewPreset>::deserialize(deserializer)?
+        .into_iter()
+        .map(|preset| {
+            let mut view = AgentViewSetParams {
+                source: "client".into(),
+                label: Some(preset.label),
+                filter: preset.filter,
+                sort: preset.sort,
+            };
+            crate::app::agent_view::validate_agent_view(&mut view)
+                .map_err(serde::de::Error::custom)?;
+            Ok(view)
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -722,6 +762,21 @@ rows = [[{ token = "git_status", fg = "#ff00aa" }], [{ token = "$jj", bold = tru
                 "{columns}"
             );
         }
+    }
+
+    #[test]
+    fn agent_views_parse_into_the_socket_view_shape() {
+        let config: SidebarConfig = toml::from_str(
+            "[[agents.views]]\nlabel = 'need'\nfilter = { op = 'not', filter = { op = 'eq', field = 'status', value = 'working' } }\n\
+             [[agents.views]]\nlabel = 'stream'\nsort = [{ field = { token = 'ord' } }, { field = 'attention', order = 'desc' }]",
+        )
+        .expect("agent views");
+        let views = &config.agents.views;
+        assert_eq!(views.len(), 2);
+        assert!(views[0].filter.is_some() && views[0].sort.is_empty());
+        assert_eq!(views[1].label.as_deref(), Some("stream"));
+        assert_eq!(views[1].sort.len(), 2);
+        assert!(toml::from_str::<SidebarConfig>("[[agents.views]]\nlabel = ''").is_err());
     }
 
     #[test]

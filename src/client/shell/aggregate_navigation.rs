@@ -59,7 +59,12 @@ pub(super) struct AggregateAgentTarget {
 pub(super) fn active_agent_view<'a>(
     endpoints: &'a [ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
+    config: &'a ClientShellConfig,
 ) -> Option<Result<Option<&'a crate::api::schema::AgentViewSetParams>, ()>> {
+    // The client's own choice outranks whatever view the shown machine holds.
+    if let Some(view) = config.client_agent_view() {
+        return Some(Ok(Some(view)));
+    }
     let endpoint = endpoints
         .iter()
         .find(|endpoint| &endpoint.endpoint_id == active_endpoint_id)?;
@@ -83,12 +88,13 @@ pub(super) fn active_agent_view<'a>(
 pub(super) fn aggregate_agent_rows<'a>(
     endpoints: &'a [ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
-    sort: crate::config::AgentPanelSortConfig,
+    config: &'a ClientShellConfig,
 ) -> Vec<AggregateAgentRow<'a>> {
+    let sort = config.agent_panel_sort;
     let active_index = endpoints
         .iter()
         .position(|endpoint| &endpoint.endpoint_id == active_endpoint_id);
-    let active_view = active_agent_view(endpoints, active_endpoint_id);
+    let active_view = active_agent_view(endpoints, active_endpoint_id, config);
 
     if let Some(Ok(view)) = active_view {
         let mut rows = cached_endpoint_snapshots(endpoints)
@@ -281,12 +287,27 @@ impl crate::agent_view_eval::AgentViewEntry for ClientAgentViewEntry<'_> {
     }
 }
 
+/// Agent order of a lone server, under the client's view when one is chosen.
+pub(super) fn single_agent_pane_ids(
+    endpoints: &[ClientShellEndpoint],
+    snapshot: &ClientShellSnapshot,
+    config: &ClientShellConfig,
+) -> Vec<String> {
+    if config.client_agent_view().is_none() {
+        return super::agent_sidebar::ordered_agent_pane_ids(snapshot, config.agent_panel_sort);
+    }
+    aggregate_agent_rows(endpoints, &ClientEndpointId::Local, config)
+        .into_iter()
+        .map(|row| row.agent.pane_id.clone())
+        .collect()
+}
+
 pub(super) fn online_agent_targets(
     endpoints: &[ClientShellEndpoint],
     active_endpoint_id: &ClientEndpointId,
-    sort: crate::config::AgentPanelSortConfig,
+    config: &ClientShellConfig,
 ) -> Vec<AggregateAgentTarget> {
-    aggregate_agent_rows(endpoints, active_endpoint_id, sort)
+    aggregate_agent_rows(endpoints, active_endpoint_id, config)
         .into_iter()
         .filter(|row| !row.endpoint.stale())
         .map(|row| AggregateAgentTarget {

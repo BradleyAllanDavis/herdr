@@ -54,6 +54,7 @@ pub(super) fn render_expanded(
     agent_scroll: &mut usize,
     hits: &mut ShellHitMap,
 ) {
+    let agent_view_label = config.shown_view_label(agent_view_label);
     if !super::agent_sidebar::render_agent_panel_header(
         buffer,
         area,
@@ -307,7 +308,7 @@ fn agent_rows(
                             snapshot,
                             &agent.pane_id,
                             config,
-                            Some(&endpoint.label),
+                            (endpoints.len() > 1).then_some(endpoint.label.as_str()),
                             grouped_by_stream,
                         )
                     })
@@ -322,24 +323,20 @@ fn agent_rows(
         .flatten()
         .collect::<HashMap<_, _>>();
 
-    super::aggregate_navigation::aggregate_agent_rows(
-        endpoints,
-        active_endpoint_id,
-        config.agent_panel_sort,
-    )
-    .into_iter()
-    .filter_map(|row| {
-        let key = (row.endpoint.endpoint_id.clone(), row.agent.pane_id.clone());
-        let mut agent = rendered_rows.remove(&key)?;
-        agent.focused &= row.endpoint.endpoint_id == active_endpoint_id;
-        Some(EndpointAgentRow {
-            endpoint_id: row.endpoint.endpoint_id.clone(),
-            machine_label: row.endpoint.label.to_owned(),
-            stale: row.endpoint.stale(),
-            agent,
+    super::aggregate_navigation::aggregate_agent_rows(endpoints, active_endpoint_id, config)
+        .into_iter()
+        .filter_map(|row| {
+            let key = (row.endpoint.endpoint_id.clone(), row.agent.pane_id.clone());
+            let mut agent = rendered_rows.remove(&key)?;
+            agent.focused &= row.endpoint.endpoint_id == active_endpoint_id;
+            Some(EndpointAgentRow {
+                endpoint_id: row.endpoint.endpoint_id.clone(),
+                machine_label: row.endpoint.label.to_owned(),
+                stale: row.endpoint.stale(),
+                agent,
+            })
         })
-    })
-    .collect()
+        .collect()
 }
 
 #[cfg(test)]

@@ -842,6 +842,12 @@
           "description": "Toggle sidebar collapse."
         },
         {
+          "key": "keys.cycle_agent_view",
+          "type": "keybinding",
+          "default": "unset",
+          "description": "Switch to the next ui.sidebar.agents.views entry. Unset by default."
+        },
+        {
           "key": "keys.cycle_sidebar_layout",
           "type": "keybinding",
           "default": "unset",
@@ -1121,6 +1127,12 @@
           "type": "table of token rows",
           "default": "{}",
           "description": "Complete Agent-row overrides keyed by strict canonical agent id. Agents without an override use ui.sidebar.agents.rows."
+        },
+        {
+          "key": "ui.sidebar.agents.views",
+          "type": "array of tables",
+          "default": "[]",
+          "description": "Agent views owned by the client, drawn as buttons in the agents panel header and cycled by keys.cycle_agent_view. Each has a label and optional filter and sort in the agent.view.set shape. The chosen view is remembered and applies to every machine, overriding the views servers hold."
         },
         {
           "key": "ui.sidebar.spaces.collapse_machines",

@@ -190,6 +190,10 @@ pub(crate) fn keybind_help_groups(
                 ),
                 entry(binding_label(&keybinds.toggle_sidebar), "toggle sidebar"),
                 entry(
+                    binding_label(&keybinds.cycle_agent_view),
+                    "cycle agent view",
+                ),
+                entry(
                     binding_label(&keybinds.cycle_sidebar_layout),
                     "cycle sidebar layout",
                 ),

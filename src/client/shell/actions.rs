@@ -19,6 +19,12 @@ impl ClientShellState {
                 outcome.resize = true;
                 self.persist_chrome_preferences(outcome);
             }
+            crate::input::KeybindMatch::Action(crate::input::KeybindAction::CycleAgentView) => {
+                let count = self.config.agents.views.len();
+                if count > 0 {
+                    self.select_agent_view((self.config.agent_view + 1) % count, outcome);
+                }
+            }
             crate::input::KeybindMatch::Action(crate::input::KeybindAction::CycleSidebarLayout) => {
                 let count = self.config.sidebar_layouts.len();
                 if count > 1 {
@@ -276,6 +282,15 @@ impl ClientShellState {
                 }
             }
         }
+    }
+
+    /// Take `ui.sidebar.agents.views[index]` as the view on every machine, and remember it.
+    pub(super) fn select_agent_view(&mut self, index: usize, outcome: &mut ClientShellInput) {
+        self.config.agent_view = index;
+        self.agent_view_manual = true;
+        self.agent_scroll = 0;
+        self.persist_chrome_preferences(outcome);
+        outcome.repaint = true;
     }
 
     pub(super) fn request_selection_copy(&mut self, outcome: &mut ClientShellInput, live: bool) {

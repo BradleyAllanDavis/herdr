@@ -2022,6 +2022,15 @@ impl ClientShellState {
                     }
                     return;
                 }
+                if let Some(&(_, view)) = self
+                    .hits
+                    .agent_views
+                    .iter()
+                    .find(|(rect, _)| super::contains(*rect, point))
+                {
+                    self.select_agent_view(view, outcome);
+                    return;
+                }
                 if super::contains(self.hits.agent_sort_toggle, point) {
                     let sort = match self.config.agent_panel_sort {
                         crate::config::AgentPanelSortConfig::Spaces => {

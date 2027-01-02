@@ -102,7 +102,7 @@ fn order(state: &ClientShellState) -> Vec<(String, String)> {
     super::super::aggregate_navigation::aggregate_agent_rows(
         &state.endpoints,
         &state.active_endpoint_id,
-        state.config.agent_panel_sort,
+        &state.config,
     )
     .into_iter()
     .map(|row| {
@@ -300,7 +300,7 @@ fn navigation_skips_headers_and_follows_group_order() {
     let targets = super::super::aggregate_navigation::online_agent_targets(
         &state.endpoints,
         &state.active_endpoint_id,
-        AgentPanelSortConfig::Machines,
+        &state.config,
     );
     // Only online agents, in display order, with no entry for header rows.
     assert_eq!(

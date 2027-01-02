@@ -62,6 +62,7 @@ pub(crate) enum KeybindAction {
     ResizePaneRight,
     ToggleSidebar,
     CycleSidebarLayout,
+    CycleAgentView,
     SoundVolumeUp,
     SoundVolumeDown,
     CyclePaneNext,
@@ -150,6 +151,7 @@ pub(crate) fn resolve_non_indexed_action(
         (&keybinds.resize_pane_up, KeybindAction::ResizePaneUp),
         (&keybinds.resize_pane_right, KeybindAction::ResizePaneRight),
         (&keybinds.toggle_sidebar, KeybindAction::ToggleSidebar),
+        (&keybinds.cycle_agent_view, KeybindAction::CycleAgentView),
         (
             &keybinds.cycle_sidebar_layout,
             KeybindAction::CycleSidebarLayout,

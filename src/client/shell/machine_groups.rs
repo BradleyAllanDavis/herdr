@@ -26,7 +26,7 @@ pub(super) fn wants_headers(
     endpoints.len() > 1
         && (config.agent_panel_sort == crate::config::AgentPanelSortConfig::Machines
             || matches!(
-                super::aggregate_navigation::active_agent_view(endpoints, active_endpoint_id),
+                super::aggregate_navigation::active_agent_view(endpoints, active_endpoint_id, config),
                 Some(Ok(Some(view))) if view_groups_by_machine(view)
             ))
 }

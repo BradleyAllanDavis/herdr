@@ -139,6 +139,11 @@ pub(super) fn render_agent_panel_header(
             .fg(config.palette.overlay0)
             .add_modifier(Modifier::BOLD),
     );
+    if !config.agents.views.is_empty() {
+        let row = Rect::new(area.x, area.y + 1, area.width, 1);
+        render_view_control(buffer, row, config, hits);
+        return true;
+    }
     let sort_label = agent_view_label.unwrap_or(match config.agent_panel_sort {
         crate::config::AgentPanelSortConfig::Spaces => "grouped",
         crate::config::AgentPanelSortConfig::Priority => "priority",
@@ -171,6 +176,66 @@ pub(super) fn render_agent_panel_header(
             .add_modifier(Modifier::BOLD),
     );
     true
+}
+
+/// A right-aligned row of buttons, one per client view, the chosen one highlighted. Narrow
+/// sidebars get initials, then only the chosen view (a click on it advances), then nothing: the
+/// control never covers the title.
+fn render_view_control(
+    buffer: &mut Buffer,
+    area: Rect,
+    config: &ClientShellConfig,
+    hits: &mut ShellHitMap,
+) {
+    const TITLE_AND_GAP: u16 = " agents ".len() as u16;
+    let views = &config.agents.views;
+    let chosen = config.agent_view % views.len();
+    let label = |index: usize| views[index].label.as_deref().unwrap_or_default();
+    // Each segment is its text, the view a click selects, and whether it is highlighted.
+    let full = (0..views.len())
+        .map(|index| (format!(" {} ", label(index)), index, index == chosen))
+        .collect::<Vec<_>>();
+    let initials = (0..views.len())
+        .map(|index| {
+            let initial = label(index).chars().take(1).collect::<String>();
+            (format!(" {initial} "), index, index == chosen)
+        })
+        .collect();
+    let next = (chosen + 1) % views.len();
+    let only_chosen = vec![(format!(" {} ", label(chosen)), next, true)];
+    let width = |segments: &[(String, usize, bool)]| {
+        segments
+            .iter()
+            .map(|(text, ..)| super::render::display_width(text))
+            .fold(0u16, u16::saturating_add)
+    };
+    let available = area.width.saturating_sub(TITLE_AND_GAP);
+    let Some(segments) = [full, initials, only_chosen]
+        .into_iter()
+        .find(|segments| width(segments) <= available)
+    else {
+        return;
+    };
+    let mut x = area.right() - width(&segments);
+    for (text, view, highlighted) in segments {
+        let rect = Rect::new(x, area.y, super::render::display_width(&text), 1);
+        let style = if highlighted {
+            Style::default()
+                .fg(match config.palette.panel_bg {
+                    ratatui::style::Color::Reset => config.palette.surface_dim,
+                    color => color,
+                })
+                .bg(config.palette.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default()
+                .fg(config.palette.overlay1)
+                .bg(config.palette.surface_dim)
+        };
+        put_text(buffer, rect.x, rect.y, rect.width, &text, style);
+        hits.agent_views.push((rect, view));
+        x = rect.right();
+    }
 }
 
 pub(super) fn render_agent_list<T>(
