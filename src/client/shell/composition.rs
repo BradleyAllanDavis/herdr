@@ -30,13 +30,16 @@ impl ClientShellState {
                 .bg(self.config.palette.panel_bg),
         );
         self.hits = ShellHitMap::default();
-        let has_sidebar = layout.sidebar.width > 0 || layout.sidebar_right.width > 0;
-        // With no column at all (hidden or mobile), the machine list takes the screen.
+        let (left, right, _) = self.config.sidebar_columns();
+        let has_sidebar = (layout.sidebar.width > 0 && left.contains(&SidebarComponent::Spaces))
+            || (layout.sidebar_right.width > 0 && right.contains(&SidebarComponent::Spaces));
+        // With the machine list in no column (hidden, mobile or left out), it takes the screen.
         let sidebar = if has_sidebar {
             layout
         } else {
             ClientShellLayout {
                 sidebar: Rect::new(0, 1, cols, rows.saturating_sub(2)),
+                sidebar_right: Rect::default(),
                 ..layout
             }
         };
@@ -84,6 +87,8 @@ impl ClientShellState {
             dragged_workspace_id: None,
             workspace_drop_indicator_row: None,
         };
+        // The full screen fallback draws the default sections, whatever the layout lists.
+        let layouts = (!has_sidebar).then(|| std::mem::take(&mut self.config.sidebar_layouts));
         render::render_expanded_sidebar(
             &mut buffer,
             sidebar,
@@ -94,6 +99,9 @@ impl ClientShellState {
             &mut render_state,
             &mut self.hits,
         );
+        if let Some(layouts) = layouts {
+            self.config.sidebar_layouts = layouts;
+        }
         if !self.config.mouse_capture {
             self.hits = ShellHitMap::default();
         }

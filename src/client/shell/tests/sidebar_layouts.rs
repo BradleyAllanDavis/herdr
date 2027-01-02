@@ -193,3 +193,66 @@ fn the_bound_key_cycles_layouts_and_resizes_the_panes() {
     state.config.sidebar_layouts.clear();
     assert!(!press(&mut state).resize);
 }
+
+#[test]
+fn the_unavailable_screen_shows_the_machine_list_when_no_column_would() {
+    // Right-only layout on a phone-width terminal, before any machine has answered.
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&layouts_config()));
+    state.config.sidebar_layout = 2;
+    let frame = state.compose(40, 20).expect("unavailable screen");
+    let text = frame
+        .cells
+        .iter()
+        .map(|cell| cell.symbol.as_str())
+        .collect::<String>();
+    assert!(text.contains("machines"), "{text}");
+    assert_eq!(state.config.sidebar_layouts.len(), 3);
+    assert_eq!(state.config.sidebar_layout, 2);
+}
+
+#[test]
+fn a_collapsed_strip_offers_no_drop_slot_for_the_right_column_list() {
+    let mut state = state_in_layout(2);
+    let mut many = snapshot();
+    for index in 2..=5 {
+        let mut workspace = many.workspaces[0].clone();
+        workspace.workspace_id = format!("ws_{index}");
+        workspace.focused = false;
+        many.workspaces.push(workspace);
+    }
+    state.set_snapshot(Box::new(many));
+    state.config.sidebar_layouts[2].left = vec![crate::config::SidebarComponent::Agents];
+    state.config.sidebar_layouts[2].right = vec![crate::config::SidebarComponent::Spaces];
+    state.sidebar_collapsed = true;
+    state.compose(165, 30).expect("composed");
+    let right = state.hits.workspace_body;
+    assert!(right.x > 100, "{right:?}");
+    assert!(state.hits.workspaces.iter().any(|hit| hit.rect.x < right.x));
+    let listed = state
+        .hits
+        .workspaces
+        .iter()
+        .filter(|hit| hit.rect.x >= right.x)
+        .map(|hit| (hit.workspace_id.clone(), hit.rect))
+        .collect::<Vec<_>>();
+    let (dragged, first) = listed[0].clone();
+    // Just above the second entry, a row where the strip's numbered list has a slot too.
+    let (before, second) = listed[1].clone();
+    mouse(
+        &mut state,
+        MouseEventKind::Down(MouseButton::Left),
+        (first.x + 2, first.y),
+    );
+    mouse(
+        &mut state,
+        MouseEventKind::Drag(MouseButton::Left),
+        (second.x + 2, second.y - 1),
+    );
+    let Some(ClientChromeDrag::Workspace { target, .. }) = &state.chrome_drag else {
+        panic!("no drag for {dragged}");
+    };
+    assert_eq!(
+        target.as_ref().and_then(|(id, _)| id.as_ref()),
+        Some(&before)
+    );
+}

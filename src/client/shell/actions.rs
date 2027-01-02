@@ -956,12 +956,9 @@ impl ClientShellState {
                 {
                     let endpoint_id = self.active_endpoint_id.clone();
                     self.reveal_endpoint_agent(&endpoint_id, &pane_id, self.hits.agent_body.height);
-                } else if !self
-                    .hits
-                    .agents
-                    .iter()
-                    .any(|(_, visible_pane_id)| visible_pane_id == &pane_id)
-                {
+                } else if !self.hits.agents.iter().any(|(rect, visible_pane_id)| {
+                    rect.x >= self.hits.agent_body.x && visible_pane_id == &pane_id
+                }) {
                     self.agent_scroll = next.min(self.hits.agent_max_scroll);
                 }
                 Some(Method::PaneFocus(PaneTarget { pane_id }))

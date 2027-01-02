@@ -482,6 +482,17 @@ Sidebar row settings affect only the expanded desktop sidebar. Collapsed and mob
 
 `[[ui.sidebar.layouts]]` names arrangements of the two sidebar sections, and `keys.cycle_sidebar_layout` switches between them. The first entry is the startup layout. Each has `left` and `right` lists of `"spaces"` and `"agents"` (top to bottom, each at most once, an empty list draws no column) and `right_width` (default 40). Only the left column collapses and resizes by drag. Without any entry the sidebar is the single left column.
 
+`[[ui.sidebar.agents.views]]` declares agent views in the client's own config. Each has a `label` and an optional `filter` and `sort`, written like the socket API's `agent.view.set`. The agents panel header draws one button per view, and `keys.cycle_agent_view` steps through them. The chosen view is remembered, applies to every machine, and overrides views set through the socket API. Narrow panels show initials, then only the chosen view.
+
+```toml
+[[ui.sidebar.agents.views]]
+label = "need"
+filter = { op = "not", filter = { op = "eq", field = "status", value = "working" } }
+
+[[ui.sidebar.agents.views]]
+label = "all"
+```
+
 ## Notifications
 
 Herdr can notify you when a background agent finishes or needs input:

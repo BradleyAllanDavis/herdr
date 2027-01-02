@@ -365,7 +365,11 @@ impl ClientShellConfig {
                 self.hide_tab_bar_when_single_tab = ui.hide_tab_bar_when_single_tab;
                 self.spaces = ui.sidebar.spaces.clone();
                 self.sidebar_layouts = ui.sidebar.layouts.clone();
+                // The chosen view follows its label when a reload reorders the list.
+                let view = self.client_agent_view().and_then(|view| view.label.clone());
                 self.agents = ui.sidebar.agents.clone();
+                let mut views = self.agents.views.iter();
+                self.agent_view = views.position(|other| other.label == view).unwrap_or(0);
                 self.agent_panel_sort = ui.agent_panel_sort;
                 self.status_indicators = ui.status_indicators;
                 self.sound_enabled = ui.sound.enabled;

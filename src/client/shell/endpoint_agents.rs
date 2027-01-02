@@ -308,7 +308,8 @@ fn agent_rows(
                             snapshot,
                             &agent.pane_id,
                             config,
-                            (endpoints.len() > 1).then_some(endpoint.label.as_str()),
+                            (endpoints.len() > 1 || config.client_agent_view().is_none())
+                                .then_some(endpoint.label.as_str()),
                             grouped_by_stream,
                         )
                     })

@@ -215,3 +215,18 @@ fn the_chosen_view_is_remembered_and_a_lone_server_follows_it() {
     assert_eq!(start().config.agent_view, 1);
     std::fs::remove_file(path).expect("remove preferences");
 }
+
+#[test]
+fn a_reload_that_reorders_the_views_keeps_the_chosen_one() {
+    let mut config = views_config(50);
+    config.agent_view = 1;
+    let mut reloaded = Config::default();
+    reloaded.ui.sidebar.agents.views = config.agents.views.iter().rev().cloned().collect();
+    config.apply_live_config(&reloaded, &[], &[]);
+    assert_eq!(
+        config
+            .client_agent_view()
+            .and_then(|view| view.label.as_deref()),
+        Some("need")
+    );
+}

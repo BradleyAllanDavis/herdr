@@ -524,6 +524,8 @@ impl ClientShellState {
             .workspaces
             .iter()
             .filter(|hit| hit.endpoint_id == self.active_endpoint_id && !hit.indented)
+            // The collapsed strip also lists workspaces while the right column holds the list.
+            .filter(|hit| hit.rect.x >= self.hits.workspace_body.x)
             .filter(|hit| {
                 hit.group_toggle.as_ref().is_none_or(|(_, key)| {
                     snapshot
@@ -544,12 +546,9 @@ impl ClientShellState {
             .collapsed_groups_for_endpoint(&self.active_endpoint_id)
             .unwrap_or(&empty_collapsed_groups);
         let entries = render::workspace_entries(snapshot, collapsed_groups);
-        let last_hit = self
-            .hits
-            .workspaces
-            .iter()
-            .rev()
-            .find(|hit| hit.endpoint_id == self.active_endpoint_id)?;
+        let last_hit = self.hits.workspaces.iter().rev().find(|hit| {
+            hit.endpoint_id == self.active_endpoint_id && hit.rect.x >= self.hits.workspace_body.x
+        })?;
         let last_position = entries.iter().position(|entry| {
             snapshot
                 .workspaces
